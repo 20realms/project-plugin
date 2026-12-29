@@ -247,6 +247,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Lists recent Project Intelligence hosted correction workflow runs for a repository.",
     inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
   }, async ({ repository }) => {
+    requireScope(user, "projects:read");
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     const { data } = await octokit.rest.actions.listWorkflowRuns({
@@ -459,7 +460,7 @@ app.get("/.well-known/oauth-protected-resource", (_request, response) => {
   response.json({
     resource: `${publicBaseUrl}/mcp`,
     authorization_servers: [authIssuer],
-    scopes_supported: ["projects:read", "projects:write"],
+    scopes_supported: ["projects:read", "projects:write", "offline_access"],
     resource_documentation: `${publicBaseUrl}/docs`
   });
 });
