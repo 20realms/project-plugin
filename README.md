@@ -18,7 +18,9 @@ The first implementation is a local C#/.NET MCP server using the official Model 
 - `stage_file_edit` / `apply_staged_edit` — preview and approval-gate individual source changes.
 - `run_branch_tests` — wait for GitHub Actions to build and test a managed branch on an isolated runner.
 - `run_correction_iteration` — apply one approved batch of AI-proposed fixes, run CI, and return structured diagnostics. A branch is limited to three iterations.
-- `promote_verified_correction` — reconstruct a clean branch from a selected base using only explicitly selected complete files, independently test it, and open a draft pull request only after it passes.
+- `analyze_promotion_changes` — compare a successful test branch to its Git merge base, split file changes into deterministic hunks, and identify changed MSBuild dependency candidates.
+- `promote_selected_hunks` — apply only selected hunks to a clean branch with exact-context checks, run CI independently, and open a draft pull request only after it passes.
+- `promote_verified_correction_by_whole_files` — legacy whole-file fallback; avoid when hunk-level promotion is available.
 - `delete_test_branch` — delete only marker-verified Project Intelligence test branches without open pull requests.
 - `analyze_build_output` — convert compiler output into structured diagnostics.
 - `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
@@ -31,12 +33,14 @@ The correction loop is agent-orchestrated: the AI interprets diagnostics and pro
 2. Inspect diagnostics and prepare a proposed set of complete-file edits.
 3. Apply each correction batch only with explicit approval. The branch allows at most three correction iterations.
 4. If tests pass, record the exact tested source head SHA.
-5. Select only the correction files and all required dependency files.
-6. Project Intelligence creates a new test branch from the clean target base and copies only those selected files.
-7. The clean branch runs the full CI workflow again. A draft pull request is created only if that independent test passes.
-8. A human reviews and merges the draft PR. Project Intelligence never automatically merges into `dev` or `main`.
+5. Run `analyze_promotion_changes` to compare the source branch with the Git merge base and inspect individual hunks.
+6. Review dependency candidates. The first dependency analyzer follows transitive MSBuild `ProjectReference` links and flags changed shared build files.
+7. Select only correction-related hunk IDs, plus any necessary added/deleted files (which require explicit whole-file selection).
+8. Project Intelligence creates a fresh branch from the clean target base, validates each selected hunk against exact original lines, and applies only those hunks.
+9. The reconstructed branch runs CI independently. A draft pull request is created only if it passes.
+10. A human reviews and merges the draft PR. Project Intelligence never automatically merges into `dev` or `main`.
 
-**Important limitation:** promotion copies complete files, not individual diff hunks. If a selected file also contains unrelated experimental edits, those edits will be copied too. Review selected files carefully; future work will add hunk-level extraction and dependency analysis.
+**Current dependency-analysis boundary:** MSBuild project references and changed shared build files are discovered. C# symbol/namespace relationships, package-level dependency impact, generated code, and non-.NET project graphs still require agent review. If a hunk cannot be matched exactly against the clean base, promotion stops rather than guessing. Structural additions and deletions are selected as whole files. The original experimental branch is retained.
 
 ## Requirements
 
