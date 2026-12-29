@@ -5,7 +5,7 @@ import { Octokit } from "@octokit/rest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
-import Redis from "ioredis";
+import { Redis } from "ioredis";
 import { z } from "zod";
 import { encryptForGitHub, validateOpenAiApiKey } from "./github-secrets.js";
 
@@ -346,7 +346,7 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
 });
 
 app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const transport = new StreamableHTTPServerTransport({});
   const server = createMcpServer(userOf(request));
   response.on("close", () => { void transport.close(); void server.close(); });
   try {
