@@ -12,7 +12,8 @@ Project Intelligence is a provider-neutral development platform. The first imple
 - **Diagnostics:** parses .NET compiler and analyzer output into structured file/line/code records.
 - **Branch build tools:** wait for GitHub Actions to test managed branches on isolated hosted runners, then retrieve logs and diagnostics.
 - **Correction workflow:** applies bounded, explicitly approved batches of AI-proposed edits. The AI agent interprets failures and generates subsequent proposals; the MCP server itself does not invoke an LLM.
-- **Change promotion:** creates a fresh branch from the chosen base, copies only explicitly selected complete files from a successful experimental branch, independently tests the reconstructed branch, and creates a draft PR only on success.
+- **Hunk promotion:** computes deterministic line-level hunks against Git's merge base, applies only selected hunks with exact-context validation, and independently tests the clean reconstruction.
+- **Dependency analysis:** builds a transitive MSBuild ProjectReference graph and identifies changed files in dependent projects plus shared build configuration.
 - **Build tools:** run the repository's fixed .NET test suite inside a disposable build workspace.
 - **Future adapters:** Godot, Visual Studio, test runners, build systems, and additional IDEs.
 
@@ -24,14 +25,19 @@ Project Intelligence is a provider-neutral development platform. The first imple
 4. Run CI on GitHub Actions. Persist an attempt counter before CI so the tested head SHA remains stable.
 5. Use the returned diagnostics to prepare another patch, up to three iterations per branch.
 6. On success, record the exact tested head SHA.
-7. Select the complete files required for the correction. Include project files, interfaces, tests, generated source, or other dependencies when needed.
-8. Reconstruct a clean branch from the selected base by copying only those files.
-9. Run CI again on that clean branch.
-10. Open a draft pull request only after the clean branch passes. Human review and merge remain mandatory.
+7. Analyze the successful branch against its Git merge base and enumerate individual changed hunks.
+8. Inspect the dependency closure derived from MSBuild project references and identify changed project/build files that may be required.
+9. Select hunk IDs explicitly. Added/deleted files require explicit whole-file structural selection.
+10. Create a clean branch from the selected base. Apply hunks in descending base-line order after validating exact original lines.
+11. Run CI on the reconstructed branch. Open a draft pull request only if the independent test passes. Human review and merge remain mandatory.
 
 ### Promotion boundary
 
-Promotion is deliberately file-based in this iteration. It does not copy the experimental branch's commit history, marker, correction-session metadata, or unselected files. It does copy the complete contents of every selected file. Therefore, unrelated changes inside a selected file cannot yet be separated automatically. The tool explicitly documents this limitation and requires the agent to select only files whose complete contents are safe to promote.
+Promotion reconstructs changes from the Git merge base, not from the experimental branch's commit history. Each hunk has a deterministic ID and contains exact original lines plus replacement lines. Selected hunks are applied to a clean branch in descending line order. A mismatch in original context aborts promotion rather than applying a fuzzy patch. Large files beyond the bounded LCS diff budget fall back to one whole-file hunk.
+
+Added and deleted files are structural changes and require explicit whole-file selection. Rename/copy changes are not automatically promoted. The dependency analyzer follows transitive MSBuild ProjectReference edges and flags changed files in those projects, as well as changed shared build files (global.json, Directory.Build.props, Directory.Build.targets, Directory.Packages.props, and NuGet.Config). It does not yet infer C# symbol/namespace usage, package-level dependency impact, generated-code dependencies, or Godot/JavaScript project graphs. Dependency candidates are recommendations for agent review, not silently selected changes.
+
+The source branch must have a completed successful CI run for its exact current head SHA. The promotion branch is created from the current target base, and exact hunk context is checked again; if the base has changed in a conflicting area, promotion stops. The experimental branch remains available for audit and debugging.
 
 The engine does not automatically delete the original experimental branch. It remains available for audit and debugging. Cleanup is a separate, explicitly approved operation.
 
@@ -48,7 +54,8 @@ The engine does not automatically delete the original experimental branch. It re
 - Repository operations use GitHub REST API; local Git is not invoked.
 - Source writes are restricted to managed test branches, allowlisted file types, explicit approval, and blob-SHA concurrency checks.
 - Correction batches are limited to ten files and 500 KB per proposed file; each managed branch is limited to three correction iterations.
-- Promotion accepts at most twenty explicit file paths, rejects traversal and internal metadata paths, and uses a clean base branch.
+- Hunk promotion accepts at most 100 explicit hunk IDs and 20 structural paths, rejects traversal and internal metadata paths, and uses a clean base branch.
+- Hunk application validates exact original lines and refuses fuzzy or ambiguous patching.
 - A draft pull request is created only after the reconstructed branch passes CI. The engine never merges automatically.
 - CI uses an ephemeral GitHub-hosted runner, a dedicated temporary directory, and an always-run cleanup step.
 - HTTP mode is loopback-only and requires a bearer token.
