@@ -4,7 +4,7 @@ using System.Text;
 namespace ProjectIntelligence.Server.Promotion;
 
 public sealed record ChangeHunk(
-    string Id, string Path, int BaseStartLine, int BaseLineCount,
+    string Id, string Path, int BaseStartIndex, int BaseStartLine, int BaseLineCount,
     string[] OriginalLines, string[] ReplacementLines, string Preview);
 
 public static class PromotionDiffEngine
@@ -94,18 +94,20 @@ public static class PromotionDiffEngine
     public static string ApplySelectedHunks(string baseContent, IReadOnlyList<ChangeHunk> hunks)
     {
         var lines = Split(baseContent).ToList();
-        foreach (var hunk in hunks.OrderByDescending(h => h.BaseStartLine))
+        foreach (var hunk in hunks.OrderByDescending(h => h.BaseStartIndex))
         {
-            if (hunk.BaseStartLine < 0 || hunk.BaseStartLine + hunk.OriginalLines.Length > lines.Count)
+            if (hunk.BaseStartIndex < 0 || hunk.BaseStartIndex + hunk.OriginalLines.Length > lines.Count)
                 throw new InvalidOperationException($"Hunk {hunk.Id} no longer fits the base file.");
-            var actual = lines.Skip(hunk.BaseStartLine).Take(hunk.OriginalLines.Length).ToArray();
+            var actual = lines.Skip(hunk.BaseStartIndex).Take(hunk.OriginalLines.Length).ToArray();
             if (!actual.SequenceEqual(hunk.OriginalLines, StringComparer.Ordinal))
                 throw new InvalidOperationException($"Hunk {hunk.Id} failed exact context validation. The base file changed or the hunk is stale.");
-            lines.RemoveRange(hunk.BaseStartLine, hunk.OriginalLines.Length);
-            lines.InsertRange(hunk.BaseStartLine, hunk.ReplacementLines);
+            lines.RemoveRange(hunk.BaseStartIndex, hunk.OriginalLines.Length);
+            lines.InsertRange(hunk.BaseStartIndex, hunk.ReplacementLines);
         }
         var output = string.Join("\n", lines);
-        return output;
+        return baseContent.Contains("\r\n", StringComparison.Ordinal)
+            ? output.Replace("\n", "\r\n", StringComparison.Ordinal)
+            : output;
     }
 
     private static ChangeHunk CreateWholeFileHunk(string path, string[] oldLines, string[] newLines) =>
@@ -117,7 +119,7 @@ public static class PromotionDiffEngine
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material)))[..16].ToLowerInvariant();
         var preview = string.Join("\n", original.Select(x => "- " + x).Concat(replacement.Select(x => "+ " + x)));
         if (preview.Length > 1600) preview = preview[..1600] + "\n[preview truncated]";
-        return new ChangeHunk(id, path, start + 1, original.Length, original, replacement, preview);
+        return new ChangeHunk(id, path, start, start + 1, original.Length, original, replacement, preview);
     }
 
     private static string[] Split(string content) => content.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
