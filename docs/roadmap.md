@@ -18,27 +18,32 @@
 ## v0.2 — Safe change workflow
 
 - [x] Stage source edits and return before/after previews
-- [x] Stage proposed edits without applying them
 - [x] Explicit user approval before applying staged changes
-- [ ] Backups and operation audit log
 - [x] GitHub commit checkpoints on isolated test branches
 
 ## v0.3 — Build and diagnostics
 
-- [x] Fixed self-build/test profile for Project Intelligence
+- [x] Fixed self-build/test profile
 - [x] Capture compiler and test output
 - [x] Structured .NET compiler and analyzer diagnostics
-- [x] Branch-specific .NET build/test profile for managed test branches
+- [x] Branch-specific GitHub Actions build/test profile for managed test branches
 - [ ] Approved build/test profiles for allowlisted user projects
 - [ ] Project-aware build configuration
 
 ## v0.3.1 — Automated correction loop
 
 - [x] Diagnostic parsing for compiler and analyzer output
-- [x] GitHub source inspection and approval-gated edit staging
-- [ ] Multi-error correction planning with dependency ordering
-- [ ] Iterative repair/test loop with bounded attempts
-- [ ] Persistent audit trail for applied corrections
+- [x] Explicitly approved multi-file correction batches
+- [x] Persistent per-branch correction iteration counter
+- [x] Bounded correction loop (three iterations per managed branch)
+- [x] Re-test after each correction batch
+- [x] Clean-base promotion using explicitly selected complete files
+- [x] Independent CI verification of the reconstructed promotion branch
+- [x] Draft pull request creation only after successful clean-branch verification
+- [ ] Automatic dependency graph discovery and dependency-ordered correction planning
+- [ ] Hunk-level change extraction to remove unrelated edits within selected files
+- [ ] Persistent correction outcome/audit history outside the tested branch head
+- [ ] Automated regression test generation and before/after test comparison
 
 ## v0.4 — Engine and IDE adapters
 
