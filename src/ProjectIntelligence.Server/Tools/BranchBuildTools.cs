@@ -50,7 +50,7 @@ public static class BranchBuildTools
         }
 
         if (run is null)
-            throw new TimeoutException("GitHub Actions did not register the dispatched test run before the 15-minute deadline.");
+            throw new TimeoutException("GitHub Actions did not register the push-triggered test run before the 15-minute deadline.");
         if (run.Value.Status != "completed")
             throw new TimeoutException($"GitHub Actions run {run.Value.Id} did not complete within 15 minutes. See {run.Value.Url}");
 
