@@ -88,19 +88,55 @@ public sealed class GitHubRepositoryClient
         return document.RootElement.GetProperty("commit").GetProperty("sha").GetString()!;
     }
 
-    public async Task DownloadBranchArchiveAsync(string repository, string branch, string destinationPath, CancellationToken ct)
+    public async Task DispatchBranchTestsAsync(string repository, CancellationToken ct)
     {
-        var url = $"repos/{ValidateRepository(repository)}/zipball/{Uri.EscapeDataString(branch)}";
-        using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await _http.PostAsJsonAsync(
+            $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/dispatches",
+            new { @ref = "main" }, JsonOptions, ct);
         await EnsureSuccess(response, ct);
-        const long maximumArchiveBytes = 100L * 1024 * 1024;
-        if (response.Content.Headers.ContentLength is > maximumArchiveBytes)
-            throw new InvalidOperationException("GitHub source archive exceeds the 100 MB download limit.");
-        await using var source = await response.Content.ReadAsStreamAsync(ct);
-        await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        await source.CopyToAsync(destination, ct);
-        if (destination.Length > maximumArchiveBytes)
-            throw new InvalidOperationException("GitHub source archive exceeded the 100 MB download limit.");
+    }
+
+    public async Task DispatchWorkflowAsync(string repository, string branch, CancellationToken ct)
+    {
+        using var response = await _http.PostAsJsonAsync(
+            $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/dispatches",
+            new { @ref = branch }, JsonOptions, ct);
+        await EnsureSuccess(response, ct);
+    }
+
+    public async Task<(long Id, string Status, string? Conclusion, string Url)?> FindWorkflowRunAsync(
+        string repository, string branch, string expectedHeadSha, CancellationToken ct)
+    {
+        var query = $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/runs?branch={Uri.EscapeDataString(branch)}&event=workflow_dispatch&per_page=20";
+        using var response = await _http.GetAsync(query, ct);
+        await EnsureSuccess(response, ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        foreach (var run in document.RootElement.GetProperty("workflow_runs").EnumerateArray())
+        {
+            if (run.GetProperty("head_sha").GetString() != expectedHeadSha) continue;
+            return (
+                run.GetProperty("id").GetInt64(),
+                run.GetProperty("status").GetString() ?? "unknown",
+                run.TryGetProperty("conclusion", out var conclusion) && conclusion.ValueKind != JsonValueKind.Null
+                    ? conclusion.GetString() : null,
+                run.GetProperty("html_url").GetString() ?? string.Empty);
+        }
+        return null;
+    }
+
+    public async Task<byte[]> DownloadWorkflowLogsAsync(string repository, long runId, CancellationToken ct)
+    {
+        using var response = await _http.GetAsync(
+            $"repos/{ValidateRepository(repository)}/actions/runs/{runId}/logs",
+            HttpCompletionOption.ResponseHeadersRead, ct);
+        await EnsureSuccess(response, ct);
+        const int maximumLogArchiveBytes = 100 * 1024 * 1024;
+        if (response.Content.Headers.ContentLength is > maximumLogArchiveBytes)
+            throw new InvalidOperationException("Workflow logs exceed the 100 MB download limit.");
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        if (bytes.Length > maximumLogArchiveBytes)
+            throw new InvalidOperationException("Workflow logs exceed the 100 MB download limit.");
+        return bytes;
     }
 
     public async Task<bool> HasOpenPullRequestAsync(string repository, string branch, CancellationToken ct)
