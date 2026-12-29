@@ -8,7 +8,7 @@
 - [x] Project and directory discovery
 - [x] Bounded text-file reads
 - [x] Source-text search
-- [x] Read-only Git status
+- [x] GitHub REST API repository adapter (no local Git executable)
 - [x] Unit tests for disposable build workspace ownership and cleanup
 - [x] Self-test MCP tool with isolated build artifacts and temporary NuGet/CLI caches
 - [x] Automatic cleanup of the owned build workspace after success, failure, or timeout
@@ -27,11 +27,11 @@
 
 - [x] Fixed self-build/test profile for Project Intelligence
 - [x] Capture compiler and test output
-- [ ] Structured diagnostics
-- [ ] Approved build/test profiles for allowlisted user projects
+- [x] Structured .NET compiler and analyzer diagnostics
+- [x] Branch-specific .NET build/test profile for managed test branches\n- [ ] Approved build/test profiles for allowlisted user projects
 - [ ] Project-aware build configuration
 
-## v0.4 — Engine and IDE adapters
+## v0.3.1 — Automated correction loop\n\n- [x] Diagnostic parsing for compiler and analyzer output\n- [x] GitHub source inspection and approval-gated edit staging\n- [ ] Multi-error correction planning with dependency ordering\n- [ ] Iterative repair/test loop with bounded attempts\n- [ ] Persistent audit trail for applied corrections\n\n## v0.4 — Engine and IDE adapters
 
 - [ ] Godot project and scene inspection
 - [ ] Godot debugger integration
