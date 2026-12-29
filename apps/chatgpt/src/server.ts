@@ -96,7 +96,7 @@ function authMiddleware() {
         audience: required("AUTH_AUDIENCE"),
         algorithms: ["RS256", "ES256"]
       });
-      if (typeof payload.sub !== "string" || typeof payload.github_installation_id !== "number") {
+      if (typeof payload.sub !== "string" || typeof payload.github_installation_id !== "number" || typeof payload.scope !== "string") {
         response.status(403).json({ error: "The connected identity is not linked to a GitHub App installation." });
         return;
       }
@@ -305,7 +305,7 @@ app.get("/oauth2/authorize", async (request, response) => {
     const resource = String(request.query.resource ?? "");
     const scope = String(request.query.scope ?? "projects:read projects:write offline_access");
     const clientUrl = new URL(clientId);
-    if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" ||
+    if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" || clientUrl.username || clientUrl.password || clientUrl.search || clientUrl.hash ||
         !/^\/oauth\/(?:[A-Za-z0-9_-]+\/)?client\.json$/.test(clientUrl.pathname)) {
       throw new Error("Unsupported OAuth client metadata URL.");
     }
@@ -320,15 +320,15 @@ app.get("/oauth2/authorize", async (request, response) => {
         requestedScopes.some(value => !supportedScopes.has(value))) {
       throw new Error("Requested OAuth scopes are not supported.");
     }
-    const metadataResponse = await fetch(clientUrl, { signal: AbortSignal.timeout(5000) });
+    const metadataResponse = await fetch(clientUrl, { signal: AbortSignal.timeout(5000), redirect: "error" });
     if (!metadataResponse.ok) throw new Error("Could not validate the OAuth client metadata.");
-    const clientMetadata = await metadataResponse.json() as { redirect_uris?: unknown };
+    const clientMetadata = await metadataResponse.json() as { client_id?: unknown; redirect_uris?: unknown };\n    if (clientMetadata.client_id !== undefined && clientMetadata.client_id !== clientId) throw new Error("OAuth client metadata identifier mismatch.");
     if (!Array.isArray(clientMetadata.redirect_uris) ||
         !clientMetadata.redirect_uris.includes(redirectUri)) {
       throw new Error("The redirect URI is not registered by this OAuth client.");
     }
     const redirect = new URL(redirectUri);
-    if (redirect.protocol !== "https:" || redirect.username || redirect.password) {
+    if (redirect.protocol !== "https:" || redirect.username || redirect.password || redirect.hash) {
       throw new Error("Only registered HTTPS redirect URIs are permitted.");
     }
     const transactionId = crypto.randomBytes(24).toString("base64url");
