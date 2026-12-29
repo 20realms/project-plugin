@@ -6,7 +6,11 @@ Project Intelligence is designed as a provider-neutral development platform. The
 
 - **MCP server:** exposes project context tools to an MCP-compatible host.
 - **Workspace registry:** restricts access to directories explicitly listed in `PROJECT_INTELLIGENCE_ROOTS`.
-- **Workspace tools:** list projects, list directory entries, read text files, and search source files.\n- **GitHub repository adapter:** reads files, creates isolated test branches, commits approved edits, checks open pull requests, and deletes only marker-verified test branches through the GitHub REST API.\n- **Safe editing tools:** stage complete file replacements with previews and blob-SHA concurrency checks; explicit approval is required before a GitHub commit.\n- **Diagnostics:** parses .NET compiler and analyzer output into structured file/line/code records.\n- **Branch build tools:** wait for GitHub Actions to test managed branches on isolated hosted runners, then retrieve logs and diagnostics. The workflow uses one runner-temp session directory and removes only that directory in an `always()` cleanup step.
+- **Workspace tools:** list projects, list directory entries, read text files, and search source files.
+- **GitHub repository adapter:** reads files, creates isolated test branches, commits approved edits, checks open pull requests, and deletes only marker-verified test branches through the GitHub REST API.
+- **Safe editing tools:** stage complete file replacements with previews and blob-SHA concurrency checks; explicit approval is required before a GitHub commit.
+- **Diagnostics:** parses .NET compiler and analyzer output into structured file/line/code records.
+- **Branch build tools:** wait for GitHub Actions to test managed branches on isolated hosted runners, then retrieve logs and diagnostics. The workflow uses one runner-temp session directory and removes only that directory in an `always()` cleanup step.
 - **Build tools:** run the repository's own fixed .NET test suite inside a disposable build workspace.
 - **Future adapters:** Godot, Visual Studio, test runners, build systems, and additional IDEs.
 
@@ -24,8 +28,8 @@ ChatGPT cannot connect directly to a bare local MCP process. A remote HTTPS endp
 - Symbolic links and filesystem reparse points are not followed.
 - Build output and common dependency/cache directories are excluded from recursive search.
 - Text reads are limited to 1 MB per file and 50,000 characters per response.
-- Git integration runs only the fixed read-only command `git status --short --branch`.
-- Version 0.1 exposes no project-file write, delete, arbitrary shell, package-install, commit, or push tool.
+- Repository reads, branch creation/deletion, and source commits use the GitHub REST API; the local Git executable is not invoked by Project Intelligence.
+- Source writes are restricted to managed test branches, allowlisted file types, staged previews, explicit approval, and blob-SHA concurrency checks.
 - The build subsystem may delete only a uniquely named direct child of its dedicated temporary sessions directory, and only after verifying its ownership marker and checking that the target and its ancestors are not reparse points.
 - Build output, NuGet package cache, .NET CLI home, and test results are isolated inside that one session directory. Cleanup traverses without following symbolic links. If safe cleanup cannot be established, it refuses to delete.
 - HTTP mode is loopback-only and requires a bearer token.
