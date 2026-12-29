@@ -9,7 +9,13 @@
   },
   "homepage": "https://github.com/20realms/project-plugin",
   "repository": "https://github.com/20realms/project-plugin",
-  "keywords": ["developer-tools", "github", "software-development", "code-review", "automation"],
+  "keywords": [
+    "developer-tools",
+    "github",
+    "software-development",
+    "code-review",
+    "automation"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {
@@ -93,9 +99,12 @@
         "commerce_description": "Project Intelligence does not sell products or process payments."
       },
       "publication": {
-        "countries": ["US"],
+        "countries": [
+          "US"
+        ],
         "release_notes": "Initial private testing release with GitHub repository discovery, secure BYOK setup, hosted correction dispatch, and run monitoring."
-      }
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md"
     }
   }
 }
