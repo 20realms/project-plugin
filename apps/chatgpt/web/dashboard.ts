@@ -155,6 +155,7 @@ async function refreshRepositories(): Promise<void> {
     repositorySelect.append(option);
   }
   if (repositories.length === 0) {
+    setupReady = false;
     setupStatus.textContent = "No repositories are available to this GitHub App installation.";
     startButton.disabled = true;
     return;
@@ -169,7 +170,8 @@ async function refreshSelected(): Promise<void> {
   await refreshRuns();
 }
 
-repositorySelect.addEventListener("change", () => void refreshSelected());
+repositorySelect.addEventListener("change", () => { approvalCheckbox.checked = false; void refreshSelected(); });
+taskInput.addEventListener("input", () => { approvalCheckbox.checked = false; startButton.disabled = true; });
 document.getElementById("refresh")!.addEventListener("click", () => void refreshRepositories());
 document.getElementById("runs")!.addEventListener("click", () => void refreshRuns());
 approvalCheckbox.addEventListener("change", () => { startButton.disabled = !setupReady || !approvalCheckbox.checked; });
@@ -190,6 +192,7 @@ startButton.addEventListener("click", async () => {
   } catch (error) {
     runStatus.textContent = error instanceof Error ? error.message : "Unable to dispatch correction.";
   } finally {
+    approvalCheckbox.checked = false;
     await refreshSetup();
   }
 });
