@@ -33,11 +33,11 @@ const required = (name: string): string => {
 const publicBaseUrl = required("PUBLIC_BASE_URL").replace(/\/$/, "");
 const setupSecret = new TextEncoder().encode(required("SETUP_LINK_SIGNING_SECRET"));
 if (setupSecret.length < 32) throw new Error("SETUP_LINK_SIGNING_SECRET must be at least 32 bytes.");
-const authIssuer = required("AUTH_ISSUER").replace(/\\/$/, "");
+const authIssuer = required("AUTH_ISSUER").replace(/\/$/, "");
 const authAudience = process.env.AUTH_AUDIENCE ?? publicBaseUrl + "/mcp";
 const authSigningKid = required("AUTH_SIGNING_KID");
-const authPrivateKey = await importPKCS8(required("AUTH_SIGNING_PRIVATE_KEY").replace(/\\n/g, "\\n"), "RS256");
-const authPublicKey = await importSPKI(required("AUTH_SIGNING_PUBLIC_KEY").replace(/\\n/g, "\\n"), "RS256");
+const authPrivateKey = await importPKCS8(required("AUTH_SIGNING_PRIVATE_KEY").replace(/\\n/g, "\n"), "RS256");
+const authPublicKey = await importSPKI(required("AUTH_SIGNING_PUBLIC_KEY").replace(/\\n/g, "\n"), "RS256");
 const authPublicJwk = await exportJWK(authPublicKey);
 authPublicJwk.kid = authSigningKid;
 authPublicJwk.use = "sig";
@@ -277,10 +277,173 @@ app.use((request, response, next) => {
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
 
+app.get("/.well-known/oauth-authorization-server", (_request, response) => {
+  response.json({
+    issuer: authIssuer,
+    authorization_endpoint: authIssuer + "/oauth2/authorize",
+    token_endpoint: authIssuer + "/oauth2/token",
+    jwks_uri: authIssuer + "/.well-known/jwks.json",
+    client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
+    token_endpoint_auth_methods_supported: ["none"],
+    code_challenge_methods_supported: ["S256"],
+    scopes_supported: ["projects:read", "projects:write", "offline_access"]
+  });
+});
+
+app.get("/.well-known/jwks.json", (_request, response) => {
+  response.json({ keys: [authPublicJwk] });
+});
+
+app.get("/oauth2/authorize", async (request, response) => {
+  try {
+    const clientId = String(request.query.client_id ?? "");
+    const redirectUri = String(request.query.redirect_uri ?? "");
+    const responseType = String(request.query.response_type ?? "");
+    const codeChallenge = String(request.query.code_challenge ?? "");
+    const challengeMethod = String(request.query.code_challenge_method ?? "");
+    const state = String(request.query.state ?? "");
+    const resource = String(request.query.resource ?? "");
+    const scope = String(request.query.scope ?? "projects:read projects:write offline_access");
+    const clientUrl = new URL(clientId);
+    if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" ||
+        !/^\\/oauth\\/(?:[A-Za-z0-9_-]+\\/)?client\\.json$/.test(clientUrl.pathname)) {
+      throw new Error("Unsupported OAuth client metadata URL.");
+    }
+    if (responseType !== "code" || challengeMethod !== "S256" ||
+        !/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge) ||
+        !state || state.length > 512 || resource !== publicBaseUrl + "/mcp") {
+      throw new Error("Invalid OAuth authorization request.");
+    }
+    const requestedScopes = scope.split(/\\s+/).filter(Boolean);
+    const supportedScopes = new Set(["projects:read", "projects:write", "offline_access"]);
+    if (!requestedScopes.includes("projects:read") || !requestedScopes.includes("projects:write") ||
+        requestedScopes.some(value => !supportedScopes.has(value))) {
+      throw new Error("Requested OAuth scopes are not supported.");
+    }
+    const metadataResponse = await fetch(clientUrl, { signal: AbortSignal.timeout(5000) });
+    if (!metadataResponse.ok) throw new Error("Could not validate the OAuth client metadata.");
+    const clientMetadata = await metadataResponse.json() as { redirect_uris?: unknown };
+    if (!Array.isArray(clientMetadata.redirect_uris) ||
+        !clientMetadata.redirect_uris.includes(redirectUri)) {
+      throw new Error("The redirect URI is not registered by this OAuth client.");
+    }
+    const redirect = new URL(redirectUri);
+    if (redirect.protocol !== "https:" || redirect.username || redirect.password) {
+      throw new Error("Only registered HTTPS redirect URIs are permitted.");
+    }
+    const transactionId = crypto.randomBytes(24).toString("base64url");
+    await redis.set("oauth-transaction:" + transactionId, JSON.stringify({
+      clientId, redirectUri, codeChallenge, state, resource, scope
+    }), "EX", 600);
+    response.redirect(302, "https://github.com/apps/" + encodeURIComponent(appSlug) +
+      "/installations/new?state=" + encodeURIComponent(transactionId));
+  } catch (error) {
+    response.status(400).json({ error: "invalid_request", error_description: error instanceof Error ? error.message : "Invalid OAuth request.", iss: authIssuer });
+  }
+});
+
+app.get("/oauth/github/callback", async (request, response) => {
+  try {
+    const installationId = Number(request.query.installation_id);
+    const setupAction = String(request.query.setup_action ?? "");
+    const transactionId = String(request.query.state ?? "");
+    if (!Number.isSafeInteger(installationId) || installationId <= 0 ||
+        !["install", "update"].includes(setupAction) || !transactionId) {
+      throw new Error("GitHub App installation was not completed.");
+    }
+    const transactionJson = await redis.getdel("oauth-transaction:" + transactionId);
+    if (!transactionJson) throw new Error("OAuth authorization expired. Start the connection again.");
+    const transaction = JSON.parse(transactionJson) as {
+      clientId: string; redirectUri: string; codeChallenge: string; state: string; resource: string; scope: string;
+    };
+    const appAuth = createAppAuth({ appId, privateKey: appPrivateKey });
+    const appCredentials = await appAuth({ type: "app" });
+    const appOctokit = new Octokit({ auth: appCredentials.token });
+    const { data: installation } = await appOctokit.rest.apps.getInstallation({ installation_id: installationId });
+    if (installation.app_id !== Number(appId)) throw new Error("The installation does not belong to Project Intelligence.");
+    const code = crypto.randomBytes(32).toString("base64url");
+    await redis.set("oauth-code:" + code, JSON.stringify({
+      clientId: transaction.clientId, redirectUri: transaction.redirectUri,
+      codeChallenge: transaction.codeChallenge, installationId,
+      resource: transaction.resource, scope: transaction.scope
+    }), "EX", 90);
+    const callback = new URL(transaction.redirectUri);
+    callback.searchParams.set("code", code);
+    callback.searchParams.set("state", transaction.state);
+    callback.searchParams.set("iss", authIssuer);
+    response.redirect(302, callback.toString());
+  } catch (error) {
+    response.status(400).type("text").send(error instanceof Error ? error.message : "GitHub authorization failed.");
+  }
+});
+
+app.post("/oauth2/token", express.urlencoded({ extended: false, limit: "16kb" }), async (request, response) => {
+  try {
+    const grantType = String(request.body?.grant_type ?? "");
+    const clientId = String(request.body?.client_id ?? "");
+    const resource = String(request.body?.resource ?? "");
+    let installationId: number;
+    let scope: string;
+
+    if (grantType === "authorization_code") {
+      const code = String(request.body?.code ?? "");
+      const verifier = String(request.body?.code_verifier ?? "");
+      const recordJson = await redis.getdel("oauth-code:" + code);
+      if (!recordJson) throw new Error("Authorization code is invalid or expired.");
+      const record = JSON.parse(recordJson) as {
+        clientId: string; redirectUri: string; codeChallenge: string;
+        installationId: number; resource: string; scope: string;
+      };
+      const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
+      if (record.clientId !== clientId || record.resource !== resource ||
+          record.codeChallenge !== challenge || !verifier) {
+        throw new Error("Authorization code verification failed.");
+      }
+      installationId = record.installationId;
+      scope = record.scope;
+    } else if (grantType === "refresh_token") {
+      const refreshToken = String(request.body?.refresh_token ?? "");
+      const refreshKey = crypto.createHash("sha256").update(refreshToken).digest("hex");
+      const recordJson = await redis.getdel("oauth-refresh:" + refreshKey);
+      if (!recordJson) throw new Error("Refresh token is invalid or expired.");
+      const record = JSON.parse(recordJson) as { clientId: string; installationId: number; resource: string; scope: string };
+      if (record.clientId !== clientId || record.resource !== resource) throw new Error("Refresh token client or resource mismatch.");
+      installationId = record.installationId;
+      scope = record.scope;
+    } else {
+      throw new Error("Unsupported OAuth grant type.");
+    }
+
+    const accessToken = await new SignJWT({ github_installation_id: installationId, scope })
+      .setProtectedHeader({ alg: "RS256", kid: authSigningKid })
+      .setIssuer(authIssuer)
+      .setAudience(authAudience)
+      .setSubject("github-installation:" + installationId)
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(authPrivateKey);
+    let refreshToken: string | undefined;
+    if (scope.split(/\\s+/).includes("offline_access")) {
+      refreshToken = crypto.randomBytes(32).toString("base64url");
+      const refreshKey = crypto.createHash("sha256").update(refreshToken).digest("hex");
+      await redis.set("oauth-refresh:" + refreshKey, JSON.stringify({
+        clientId, installationId, resource, scope
+      }), "EX", 60 * 60 * 24 * 30);
+    }
+    response.json({
+      access_token: accessToken, token_type: "Bearer", expires_in: 900,
+      ...(refreshToken ? { refresh_token: refreshToken } : {}), scope
+    });
+  } catch (error) {
+    response.status(400).json({ error: "invalid_grant", error_description: error instanceof Error ? error.message : "OAuth token exchange failed." });
+  }
+});
+
 app.get("/.well-known/oauth-protected-resource", (_request, response) => {
   response.json({
     resource: `${publicBaseUrl}/mcp`,
-    authorization_servers: [required("AUTH_ISSUER")],
+    authorization_servers: [authIssuer],
     scopes_supported: ["projects:read", "projects:write"],
     resource_documentation: `${publicBaseUrl}/docs`
   });
