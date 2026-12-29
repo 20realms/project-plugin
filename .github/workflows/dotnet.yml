@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -22,7 +22,8 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore ProjectIntelligence.sln
-      - name: Build
-        run: dotnet build ProjectIntelligence.sln --no-restore --configuration Release
+      - name: Run tests with isolated artifacts
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/project-intelligence-nuget
+          DOTNET_CLI_HOME: ${{ runner.temp }}/project-intelligence-dotnet-home
+        run: dotnet test ProjectIntelligence.sln --configuration Release --verbosity minimal --artifacts-path "${{ runner.temp }}/project-intelligence-artifacts" --results-directory "${{ runner.temp }}/project-intelligence-test-results"
