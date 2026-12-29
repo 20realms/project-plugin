@@ -49,8 +49,8 @@ public sealed class PromotionDiffEngineTests
         var hunks = PromotionDiffEngine.CreateHunks("Large.cs", original, changed);
 
         Assert.Single(hunks);
-        Assert.Contains("- 700", hunks[0].Preview);
-        Assert.Contains("+ changed", hunks[0].Preview);
+        Assert.Contains("700", hunks[0].OriginalLines);
+        Assert.Contains("changed", hunks[0].ReplacementLines);
     }
 
     [Fact]
