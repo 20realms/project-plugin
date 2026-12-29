@@ -20,8 +20,6 @@ public sealed class DisposableBuildWorkspace
     public string NuGetPackagesPath => Path.Combine(DirectoryPath, "nuget");
     public string DotNetHomePath => Path.Combine(DirectoryPath, "dotnet-home");
     public string TestResultsPath => Path.Combine(DirectoryPath, "test-results");
-    public string SourcePath => Path.Combine(DirectoryPath, "source");
-    public string ArchivePath => Path.Combine(DirectoryPath, "source.zip");
 
     private DisposableBuildWorkspace(string sessionsRoot, string sessionId, string directoryPath)
     {
