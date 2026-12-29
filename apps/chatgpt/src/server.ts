@@ -1,3 +1,4 @@
+import "dotenv/config";
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -281,6 +282,14 @@ function createMcpServer(user: UserContext): McpServer {
 }
 const app = express();
 app.disable("x-powered-by");
+const expectedHost = new URL(publicBaseUrl).host;
+app.use((request, response, next) => {
+  if (request.get("host") !== expectedHost) {
+    response.status(421).send("Misdirected request.");
+    return;
+  }
+  next();
+});
 app.use((request, response, next) => {
   response.setHeader("Cache-Control", "no-store");
   response.setHeader("Referrer-Policy", "no-referrer");
@@ -290,6 +299,15 @@ app.use((request, response, next) => {
 });
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
+
+app.get("/.well-known/openai-apps-challenge", (_request, response) => {
+  const challenge = process.env.OPENAI_DOMAIN_VERIFICATION_TOKEN;
+  if (!challenge) {
+    response.status(404).type("text").send("Not configured.");
+    return;
+  }
+  response.type("text").send(challenge);
+});
 
 app.get("/.well-known/oauth-authorization-server", (_request, response) => {
   response.json({
@@ -542,7 +560,7 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
 });
 
 app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {
-  const transport = new StreamableHTTPServerTransport({});
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = createMcpServer(userOf(request));
   response.on("close", () => { void transport.close(); void server.close(); });
   try {
