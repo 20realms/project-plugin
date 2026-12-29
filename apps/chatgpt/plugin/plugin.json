@@ -20,10 +20,10 @@
     "com.openai": {
       "interface": {
         "displayName": "Project Intelligence",
-        "shortDescription": "Safely inspect, test, and improve GitHub projects",
+        "shortDescription": "Safely improve GitHub projects",
         "longDescription": "Connect a GitHub repository, configure your own OpenAI API key through a secure setup page, and use bounded hosted correction workflows. Changes are tested on isolated branches and proposed through draft pull requests. Project Intelligence does not merge changes automatically.",
         "developerName": "20realms",
-        "category": "Developer tools",
+        "category": "Developer Tools",
         "capabilities": [
           "Inspect connected GitHub repositories",
           "Configure a personal OpenAI API key as an encrypted GitHub Actions secret",
