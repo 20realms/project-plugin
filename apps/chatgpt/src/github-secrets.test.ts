@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import sodium from "libsodium-wrappers-sumo";
+import sodium from "libsodium-wrappers";
 import { encryptForGitHub, validateOpenAiApiKey } from "./github-secrets.js";
 
 describe("GitHub Actions secret encryption", () => {
