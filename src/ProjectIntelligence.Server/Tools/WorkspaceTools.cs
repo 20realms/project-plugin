@@ -108,7 +108,7 @@ public static class WorkspaceTools
             path = ProjectRegistry.ToRelativePath(root, fullPath),
             content,
             truncated,
-            totalCharacters = info.Length
+            totalBytes = info.Length
         }, JsonOptions);
     }
 
