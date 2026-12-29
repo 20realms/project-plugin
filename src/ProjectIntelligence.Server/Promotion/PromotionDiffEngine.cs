@@ -10,7 +10,7 @@ public sealed record ChangeHunk(
 public static class PromotionDiffEngine
 {
     private const int MaximumLcsCells = 2_000_000;
-    private const int MergeGapLines = 6;
+    private const int MergeGapLines = 3;
 
     public static IReadOnlyList<ChangeHunk> CreateHunks(string path, string baseContent, string sourceContent)
     {
@@ -87,6 +87,8 @@ public static class PromotionDiffEngine
             if (edit.Kind == '-') { removed.Add(edit.Line); oldPosition++; }
             else inserted.Add(edit.Line);
         }
+        if (pendingEquals.Count > MergeGapLines)
+            pendingEquals.RemoveRange(MergeGapLines, pendingEquals.Count - MergeGapLines);
         Flush();
         return result;
     }
