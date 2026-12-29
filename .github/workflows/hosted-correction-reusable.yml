@@ -21,9 +21,6 @@ on:
       OPENAI_API_KEY:
         description: "The calling user's own OpenAI API key"
         required: true
-      OPENAI_MODEL:
-        description: "Optional OpenAI model ID"
-        required: false
 
 permissions:
   contents: read
@@ -66,7 +63,7 @@ jobs:
       - name: Run bounded correction worker
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL || 'gpt-6.3-astra' }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6.3-astra' }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_BASE_BRANCH: ${{ inputs.base_branch }}
