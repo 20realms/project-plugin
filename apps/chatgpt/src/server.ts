@@ -160,7 +160,7 @@ function createMcpServer(user: UserContext): McpServer {
       .setExpirationTime("10m")
       .sign(setupSecret);
     const setup = {
-      setupUrl: publicBaseUrl + "/setup/openai-key?token=" + encodeURIComponent(token),
+      setupUrl: publicBaseUrl + "/setup/openai-key#token=" + encodeURIComponent(token),
       expiresInSeconds: 600,
       repository,
       instructions: "Open this secure link to enter your OpenAI API key. Do not paste the key into ChatGPT."
@@ -276,21 +276,11 @@ app.get("/.well-known/oauth-protected-resource", (_request, response) => {
   });
 });
 
-app.get("/setup/openai-key", async (request, response) => {
-  try {
-    const token = String(request.query.token ?? "");
-    const claims = await verifySetupToken(token);
-    const consumed = await redis.get(`setup-used:${claims.jti}`);
-    if (consumed) {
-      response.status(410).send("This setup link has already been used. Request a new link in ChatGPT.");
-      return;
-    }
-    response.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence setup</title><body style="font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px"><h1>Connect your OpenAI API key</h1><p>Repository: <strong>${htmlEscape(claims.repository)}</strong></p><p>Your key is sent directly to GitHub as an encrypted Actions secret. Project Intelligence does not retain the key. API usage is billed to your OpenAI Platform account, separately from ChatGPT.</p><form method="post" action="/setup/openai-key"><input type="hidden" name="token" value="${htmlEscape(token)}"><label for="apiKey">OpenAI API key</label><br><input id="apiKey" name="apiKey" type="password" autocomplete="off" required minlength="20" maxlength="512" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><label for="solutionPath">Solution file (.sln)</label><br><input id="solutionPath" name="solutionPath" type="text" required placeholder="YourGame.sln" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><button type="submit" style="padding:12px 18px">Save encrypted secret and install workflow</button></form><p><small>Setup link expires in 10 minutes and can be used once. Do not share it.</small></p></body></html>`);
-  } catch {
-    response.status(400).send("This setup link is invalid or expired. Request a new link in ChatGPT.");
-  }
+app.get("/setup/openai-key", (_request, response) => {
+  const nonce = crypto.randomBytes(18).toString("base64");
+  response.setHeader("Content-Security-Policy", `default-src 'none'; script-src 'nonce-${nonce}'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`);
+  response.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence setup</title><body style="font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px"><h1>Connect your OpenAI API key</h1><p>Enter your API key for the repository you selected in ChatGPT. The key is sent to GitHub as an encrypted Actions secret. Project Intelligence does not retain the key. API usage is billed to your OpenAI Platform account, separately from ChatGPT.</p><form method="post" action="/setup/openai-key"><input type="hidden" id="token" name="token"><label for="apiKey">OpenAI API key</label><br><input id="apiKey" name="apiKey" type="password" autocomplete="off" required minlength="20" maxlength="512" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><label for="solutionPath">Solution file (.sln)</label><br><input id="solutionPath" name="solutionPath" type="text" required placeholder="YourGame.sln" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><button type="submit" style="padding:12px 18px">Save encrypted secret and prepare workflow PR</button></form><p><small>Setup link expires in 10 minutes and can be used once. Do not share it.</small></p><script nonce="${nonce}">const token = new URLSearchParams(location.hash.slice(1)).get("token"); if (token) { document.getElementById("token").value = token; history.replaceState(null, "", location.pathname); } else { document.body.insertAdjacentText("afterbegin", "Invalid setup link. Request a new one in ChatGPT."); document.querySelector("form").remove(); }</script></body></html>`);
 });
-
 app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maximumBodyBytes }), async (request, response) => {
   const token = String(request.body?.token ?? "");
   let apiKey = String(request.body?.apiKey ?? "");
