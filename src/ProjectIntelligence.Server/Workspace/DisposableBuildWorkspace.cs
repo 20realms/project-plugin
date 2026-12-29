@@ -152,7 +152,6 @@ public sealed class DisposableBuildWorkspace
                 continue;
             }
 
-            Directory.Delete(entry, recursive: false);
         }
 
         Directory.Delete(directoryPath, recursive: false);
