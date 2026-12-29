@@ -1,0 +1,38 @@
+name: ChatGPT app validation
+
+on:
+  push:
+    branches: [dev, main, "feature/**"]
+    paths:
+      - "apps/chatgpt/**"
+      - ".github/workflows/chatgpt-app-ci.yml"
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - "apps/chatgpt/**"
+      - ".github/workflows/chatgpt-app-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/chatgpt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/chatgpt/package-lock.json
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm test
