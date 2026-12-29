@@ -85,10 +85,10 @@ public static class CorrectionWorkflowTools
     }
 
     [McpServerTool, Description(
-        "Reconstructs a clean promotion branch from the selected base branch by copying only explicitly selected complete files " +
+        "Legacy whole-file fallback: reconstructs a clean promotion branch by copying explicitly selected complete files. Prefer analyze_promotion_changes and promote_selected_hunks " +
         "from a tested managed branch. Re-runs GitHub Actions on the clean branch and creates a draft PR only if it passes. " +
         "Never merges to dev or main. Whole-file copying cannot separate unrelated edits inside the same file; select only files whose complete contents are safe to promote.")]
-    public static async Task<string> PromoteVerifiedCorrection(
+    public static async Task<string> PromoteVerifiedCorrectionByWholeFiles(
         [Description("Repository in owner/name format.")] string repository,
         [Description("Managed source test branch that passed its latest correction iteration.")] string sourceBranch,
         [Description("Exact source headSha returned by the successful test run; prevents promoting a branch that changed afterward.")] string expectedSourceHeadSha,
