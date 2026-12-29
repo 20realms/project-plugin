@@ -16,7 +16,7 @@ public static class BuildTools
     [McpServerTool, Description(
         "Runs the Project Intelligence repository's own .NET test suite using a fixed 'dotnet test' command. " +
         "Build output, NuGet packages, CLI state, and test results are isolated in one uniquely owned temporary folder. " +
-        "That exact folder is automatically deleted after the run, including failed or timed-out runs. " +
+        "That exact folder is automatically deleted after the run, including failed or timed-out runs, if the process has stopped. " +
         "This tool cannot build arbitrary user projects or execute arbitrary commands.")]
     public static async Task<string> RunSelfTests(CancellationToken cancellationToken = default)
     {
@@ -34,6 +34,7 @@ public static class BuildTools
         int? exitCode = null;
         string? executionError = null;
         var timedOut = false;
+        var processMayStillBeRunning = false;
         var cleanupSucceeded = false;
 
         try
@@ -100,34 +101,29 @@ public static class BuildTools
                 {
                     // The process already exited.
                 }
-                catch (System.ComponentModel.Win32Exception)
+                catch (Win32Exception)
                 {
+                    processMayStillBeRunning = true;
                     executionError = "The build process could not be terminated safely; its owned temporary folder was retained.";
-                    return JsonSerializer.Serialize(new
-                    {
-                        project = "Project Intelligence", repository = repositoryRoot, exitCode = (int?)null,
-                        passed = false, timedOut, cancelled = cancellationToken.IsCancellationRequested,
-                        output = string.Empty, errorOutput = string.Empty, executionError,
-                        temporaryWorkspaceDeleted = false,
-                        cleanupWarning = "The build process may still be running. Its isolated workspace was deliberately not deleted.",
-                        testResultsRetained = false
-                    }, JsonOptions);
                 }
             }
 
-            standardOutput = await ReadOutputSafely(stdoutTask);
-            standardError = await ReadOutputSafely(stderrTask);
+            if (!processMayStillBeRunning)
+            {
+                standardOutput = await ReadOutputSafely(stdoutTask);
+                standardError = await ReadOutputSafely(stderrTask);
+            }
 
-            if (cancellationToken.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested && executionError is null)
             {
                 executionError = "The build/test run was cancelled.";
             }
-            else if (timedOut)
+            else if (timedOut && executionError is null)
             {
                 executionError = $"The build/test run exceeded the {BuildTimeout.TotalMinutes:0}-minute timeout.";
             }
         }
-        catch (System.ComponentModel.Win32Exception exception)
+        catch (Win32Exception exception)
         {
             executionError = $"The .NET CLI could not be started. Install the .NET 10 SDK and ensure 'dotnet' is on PATH. Details: {exception.Message}";
         }
@@ -137,7 +133,7 @@ public static class BuildTools
         }
         finally
         {
-            cleanupSucceeded = workspace.TryCleanup();
+            cleanupSucceeded = !processMayStillBeRunning && workspace.TryCleanup();
         }
 
         var result = new
@@ -155,7 +151,11 @@ public static class BuildTools
             errorOutput = Truncate(standardError),
             executionError,
             temporaryWorkspaceDeleted = cleanupSucceeded,
-            cleanupWarning = cleanupSucceeded ? null : "The owned temporary build folder could not be safely deleted. No other folder was targeted. Manual cleanup may be required.",
+            cleanupWarning = cleanupSucceeded
+                ? null
+                : processMayStillBeRunning
+                    ? "The build process may still be running. Its isolated workspace was deliberately retained."
+                    : "The owned temporary build folder could not be safely deleted. No other folder was targeted. Manual cleanup may be required.",
             testResultsRetained = false
         };
 
