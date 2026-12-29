@@ -24,7 +24,7 @@ Version 0.1 is intentionally read-only. It does not modify or delete project fil
 
 - .NET 10 SDK
 - Git (for the Git status tool)
-- An MCP-compatible host that supports local stdio servers
+- An MCP-compatible host
 
 ## Configure a workspace
 
@@ -46,6 +46,40 @@ dotnet run --project ./src/ProjectIntelligence.Server
 
 Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.
 
+## Transports
+
+### Local stdio
+
+The default mode uses MCP stdio for local MCP hosts that can launch a process:
+
+```bash
+dotnet run --project ./src/ProjectIntelligence.Server
+```
+
+### HTTP for ChatGPT-compatible connections
+
+ChatGPT connects to remote MCP servers, not directly to a bare localhost process. Project Intelligence therefore includes an HTTP MCP mode that binds only to loopback and requires a bearer token. Use an approved Secure MCP Tunnel to connect it without publishing the local port to the internet.
+
+Windows PowerShell:
+
+```powershell
+$env:PROJECT_INTELLIGENCE_HTTP_TOKEN = "<generate-a-long-random-secret>"
+$env:PROJECT_INTELLIGENCE_HTTP_PORT = "3001"
+dotnet run --project .\\src\\ProjectIntelligence.Server -- --http
+```
+
+Linux/macOS shells:
+
+```bash
+export PROJECT_INTELLIGENCE_HTTP_TOKEN="<generate-a-long-random-secret>"
+export PROJECT_INTELLIGENCE_HTTP_PORT="3001"
+dotnet run --project ./src/ProjectIntelligence.Server -- --http
+```
+
+The MCP endpoint is `http://127.0.0.1:3001/mcp` by default. Configure the ChatGPT connection to use the secure tunnel and bearer-token authentication. Never expose this listener directly to the public internet.
+
+Custom MCP server connections in ChatGPT are currently available on supported Business and Enterprise/Edu workspaces on ChatGPT web; account and workspace permissions apply. See [OpenAI's connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
 ## Build
 
 ```bash
@@ -59,10 +93,6 @@ dotnet build ProjectIntelligence.sln
 - [Product roadmap](docs/roadmap.md)
 - [Agent/developer instructions](AGENTS.md)
 
-## ChatGPT integration
-
-The current executable uses MCP stdio transport for local MCP hosts. This is not by itself a remote MCP endpoint for ChatGPT web. A supported ChatGPT deployment will require a secure remote MCP endpoint and a paired local agent/relay so ChatGPT can request access without exposing a developer's machine directly to the public internet. That integration is planned separately.
-
 ## Security
 
 Project Intelligence starts with least-privilege defaults:
@@ -74,6 +104,7 @@ Project Intelligence starts with least-privilege defaults:
 - Text reads are limited to 1 MB per file.
 - Git integration is read-only.
 - No file writes, deletes, arbitrary shell execution, package installation, commits, or pushes in v0.1.
+- HTTP mode binds to loopback, requires a bearer token, and validates the Host header.
 
 Do not add private keys, passwords, tokens, or other secrets to project files exposed to an AI assistant.
 
