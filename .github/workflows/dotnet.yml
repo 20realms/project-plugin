@@ -22,6 +22,8 @@ jobs:
         run: mkdir -p "${{ runner.temp }}/project-intelligence-session"
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
