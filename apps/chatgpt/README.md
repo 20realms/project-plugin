@@ -35,14 +35,14 @@ Requirements: Node.js 22+, npm, and Redis.
 
 ```bash
 cp .env.example .env
-npm install
+npm install --legacy-peer-deps
 npm run build
 npm test
 npm run package:plugin
 npm run dev
 ```
 
-The server listens on port 3000 by default. Configure a real HTTPS origin, OAuth issuer, GitHub App, Redis, and long random setup-link signing secret before testing the complete onboarding flow.
+The server listens on port 3000 by default. Configure a real HTTPS origin, matching RSA signing keys, GitHub App credentials, Redis (TLS in production), and a long random setup-link signing secret before testing the complete onboarding flow.
 
 ## BYOK data handling
 
