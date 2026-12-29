@@ -44,11 +44,13 @@
 - [x] Clean-branch reconstruction using only explicitly selected hunks
 - [x] Transitive MSBuild ProjectReference dependency discovery
 - [x] Changed shared build configuration candidate detection
-- [x] Conservative C# type/namespace dependency candidates and dependency-first correction ordering (lexical analysis; semantic validation remains future work)
-- [ ] Godot, JavaScript, and other non-MSBuild dependency graph adapters
-- [ ] Hunk-level rename/copy handling
-- [ ] Persistent correction outcome/audit history outside the tested branch head
-- [ ] Automated regression test generation and before/after test comparison
+- [x] Conservative C# type/namespace dependency candidates and dependency-first correction ordering
+- [x] Opt-in GitHub-hosted correction worker with secret-backed OpenAI Responses API integration
+- [x] Isolated run-specific correction branches, three-iteration cap, allowlisted patch application, and test-gated draft PR creation
+- [ ] Validate a real model-backed correction run after adding OPENAI_API_KEY
+- [ ] Add durable correction outcome/audit history
+- [ ] Add automated regression test generation and before/after test comparison
+- [ ] Add non-.NET dependency graph adapters and hunk-level rename/copy handling
 
 ## v0.4 — Engine and IDE adapters
 
