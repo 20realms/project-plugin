@@ -25,11 +25,11 @@ The first implementation is a C#/.NET MCP server using the official Model Contex
 - `analyze_build_output` — convert compiler output into structured diagnostics.
 - `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
 
-The MCP correction loop remains approval-gated and agent-orchestrated. The hosted worker is a separate opt-in workflow: it calls the OpenAI Responses API, proposes bounded C# patches, tests each correction, and opens a draft PR only after tests pass. It never merges.
+The MCP correction loop remains approval-gated and agent-orchestrated. The hosted worker is a separate opt-in reusable workflow. Each user's own GitHub repository supplies its own OpenAI API key as an Actions secret (BYOK). It proposes bounded C# patches, tests each correction, and opens a draft PR only after tests pass. It never merges.
 
 ## Hosted correction worker
 
-See [Hosted correction worker setup](docs/hosted-correction-worker.md). The worker is manually dispatched from GitHub Actions on `dev`, uses a repository secret named `OPENAI_API_KEY`, creates a run-specific branch, and is limited to three correction/test iterations. Only existing C# files under `src/` and `tests/` are eligible for model-generated edits. Workflow files, scripts, project configuration, dependency changes, and deletions are blocked.
+See [Hosted correction worker setup](docs/hosted-correction-worker.md). Each user stores their own `OPENAI_API_KEY` in their own project repository's Actions secrets and invokes the reusable workflow. The worker creates a run-specific branch and is limited to three correction/test iterations. Only existing C# files under `src/` and `tests/` are eligible for model-generated edits. Workflow files, scripts, project configuration, dependency changes, and deletions are blocked.
 
 ## Correction and promotion workflow
 
@@ -51,7 +51,7 @@ See [Hosted correction worker setup](docs/hosted-correction-worker.md). The work
 - .NET 10 SDK
 - A GitHub fine-grained token for local MCP GitHub operations, scoped to the target repository with Contents: Read and write, Actions: Read, and Pull requests: Read and write.
 - An MCP-compatible host for the local server.
-- An OpenAI API key in GitHub Actions repository secrets to run the hosted correction worker. A ChatGPT subscription does not include API credits.
+- An OpenAI API key in the user's own GitHub repository Actions secrets to run the hosted correction worker. A ChatGPT subscription does not include API credits.
 
 ## Configure a workspace
 
