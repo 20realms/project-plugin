@@ -31,17 +31,19 @@ jobs:
       - name: Run tests with isolated artifacts
         env:
           SESSION: ${{ runner.temp }}/project-intelligence-session
+        shell: bash
         run: |
           mkdir -p "$SESSION/artifacts" "$SESSION/nuget" "$SESSION/dotnet-home" "$SESSION/test-results" "$SESSION/tmp"
-          NUGET_PACKAGES="$SESSION/nuget" \
-          NUGET_HTTP_CACHE_PATH="$SESSION/nuget-http-cache" \
-          NUGET_SCRATCH="$SESSION/nuget-scratch" \
-          DOTNET_CLI_HOME="$SESSION/dotnet-home" \
-          DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
-          MSBUILDDISABLENODEREUSE=1 \
-          dotnet test ProjectIntelligence.sln --configuration Release --verbosity minimal \
-            --artifacts-path "$SESSION/artifacts" --results-directory "$SESSION/test-results" \
-            --logger "trx;LogFileName=project-intelligence-tests.trx"
+          env -i PATH="$PATH" DOTNET_ROOT="$DOTNET_ROOT" HOME="$SESSION/dotnet-home" TMPDIR="$SESSION/tmp" TEMP="$SESSION/tmp" TMP="$SESSION/tmp" \
+            NUGET_PACKAGES="$SESSION/nuget" \
+            NUGET_HTTP_CACHE_PATH="$SESSION/nuget-http-cache" \
+            NUGET_SCRATCH="$SESSION/nuget-scratch" \
+            DOTNET_CLI_HOME="$SESSION/dotnet-home" \
+            DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
+            MSBUILDDISABLENODEREUSE=1 \
+            dotnet test ProjectIntelligence.sln --configuration Release --verbosity minimal \
+              --artifacts-path "$SESSION/artifacts" --results-directory "$SESSION/test-results" \
+              --logger "trx;LogFileName=project-intelligence-tests.trx"
       - name: Remove isolated build session
         if: always()
         shell: bash
