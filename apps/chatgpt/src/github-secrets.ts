@@ -1,4 +1,4 @@
-import sodium from "libsodium-wrappers";
+import sodium from "./sodium.js";
 
 /**
  * GitHub Actions secrets use libsodium sealed boxes. The plaintext key is
