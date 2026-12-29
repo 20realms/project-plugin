@@ -1,6 +1,6 @@
 # Architecture
 
-Project Intelligence is designed as a provider-neutral development platform. The first implementation is a local Model Context Protocol (MCP) server written in C#/.NET.
+Project Intelligence is designed as a provider-neutral development platform. The first implementation is a local C#/.NET MCP server.
 
 ## Initial components
 
@@ -9,9 +9,12 @@ Project Intelligence is designed as a provider-neutral development platform. The
 - **Workspace tools:** list projects, list directory entries, read text files, search source files, and inspect Git status.
 - **Future adapters:** Godot, Visual Studio, test runners, build systems, and additional IDEs.
 
-## Initial transport
+## Transports
 
-Version 0.1 uses MCP stdio transport. It is intended for local MCP hosts that can launch a process. A ChatGPT-compatible remote deployment and secure local-agent relay are separate integration work: a local stdio process is not, by itself, a publicly reachable remote MCP endpoint.
+- **stdio (default):** for local MCP hosts that can launch a process.
+- **HTTP (`--http`):** stateless MCP over HTTP at `/mcp`, bound to `127.0.0.1`. Requires `PROJECT_INTELLIGENCE_HTTP_TOKEN` and accepts only loopback Host headers. Use an approved Secure MCP Tunnel to connect a ChatGPT client without exposing the local listener publicly.
+
+ChatGPT cannot connect directly to a bare local MCP process. A remote HTTPS endpoint or supported Secure MCP Tunnel is required. ChatGPT custom MCP connection availability depends on the account plan, workspace policy, and supported client surface.
 
 ## Security boundaries
 
@@ -22,6 +25,7 @@ Version 0.1 uses MCP stdio transport. It is intended for local MCP hosts that ca
 - Text reads are limited to 1 MB per file and 50,000 characters per response.
 - Git integration runs only the fixed read-only command `git status --short --branch`.
 - Version 0.1 exposes no file-write, delete, arbitrary shell, package-install, commit, or push tool.
+- HTTP mode is loopback-only and requires a bearer token.
 
 ## Configuration
 
@@ -34,4 +38,4 @@ $env:PROJECT_INTELLIGENCE_ROOTS = "C:\\Dev\\Part-Time-Gods;C:\\Dev\\OtherGame"
 dotnet run --project .\\src\\ProjectIntelligence.Server
 ```
 
-Restart the server after changing the environment variable.
+For HTTP mode, also set `PROJECT_INTELLIGENCE_HTTP_TOKEN` to a long random secret. Optionally set `PROJECT_INTELLIGENCE_HTTP_PORT`; the default is 3001.
