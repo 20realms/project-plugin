@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using ModelContextProtocol.Server;
@@ -21,6 +22,19 @@ public static class SafeEditingTools
     public static async Task<string> CreateTestBranch(string repository, string baseBranch, CancellationToken cancellationToken = default)
     {
         var client = new GitHubRepositoryClient();
+        var (workflow, _) = await client.ReadFileAsync(repository, baseBranch, ".github/workflows/dotnet.yml", cancellationToken);
+        if (!workflow.Contains("project-intelligence/test/**", StringComparison.Ordinal))
+            throw new InvalidOperationException("The selected base branch does not include the Project Intelligence test-branch CI trigger. Use a base branch with the updated .NET workflow.");
+        try
+        {
+            await client.ReadFileAsync(repository, baseBranch, Marker, cancellationToken);
+            throw new InvalidOperationException("The reserved Project Intelligence test-branch marker already exists on the selected base branch.");
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // The reserved marker path is free on this base branch.
+        }
+
         var branch = $"{Prefix}{DateTimeOffset.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
         await client.CreateBranchAsync(repository, branch, baseBranch, cancellationToken);
         var marker = JsonSerializer.Serialize(new {
