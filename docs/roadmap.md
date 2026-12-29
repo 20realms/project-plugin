@@ -1,0 +1,42 @@
+# Product Roadmap
+
+## v0.1 — Workspace foundation
+
+- [x] Local MCP stdio server
+- [x] Explicit project-root allowlist
+- [x] Project and directory discovery
+- [x] Bounded text-file reads
+- [x] Source-text search
+- [x] Read-only Git status
+- [ ] Unit and integration tests
+- [ ] ChatGPT connection guide validated against the supported ChatGPT client workflow
+
+## v0.2 — Safe change workflow
+
+- [ ] Preview file edits as diffs
+- [ ] Stage proposed edits without applying them
+- [ ] Explicit user approval before applying staged changes
+- [ ] Backups and operation audit log
+- [ ] Git checkpoint support
+
+## v0.3 — Build and diagnostics
+
+- [ ] Approved build/test profiles (no arbitrary shell by default)
+- [ ] Capture compiler and test output
+- [ ] Structured diagnostics
+- [ ] Project-aware build configuration
+
+## v0.4 — Engine and IDE adapters
+
+- [ ] Godot project and scene inspection
+- [ ] Godot debugger integration
+- [ ] Visual Studio solution/project diagnostics
+- [ ] Adapter capability discovery
+
+## Commercial expansion
+
+- [ ] Remote MCP hosting and secure local-agent relay for ChatGPT web
+- [ ] Authentication, device pairing, and per-project permissions
+- [ ] Additional IDE and engine adapters
+- [ ] Team workspaces and shared project knowledge
+- [ ] Licensing and paid professional features
