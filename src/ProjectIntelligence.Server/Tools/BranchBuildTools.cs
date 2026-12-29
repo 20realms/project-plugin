@@ -38,7 +38,6 @@ public static class BranchBuildTools
         }
 
         var headSha = await client.GetBranchHeadAsync(repository, branch, cancellationToken);
-        await client.DispatchWorkflowAsync(repository, branch, cancellationToken);
         var started = DateTimeOffset.UtcNow;
         (long Id, string Status, string? Conclusion, string Url)? run = null;
 
