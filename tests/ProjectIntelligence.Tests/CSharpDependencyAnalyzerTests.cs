@@ -68,8 +68,8 @@ public sealed class CSharpDependencyAnalyzerTests
     {
         var sources = new Dictionary<string, string>
         {
-            ["Game/Player.cs"] = "namespace Game; using Shared; public class Player { Inventory Item = new(); }",
-            ["Shared/Inventory.cs"] = "namespace Shared; public class Inventory { }"
+            ["Game/Player.cs"] = """\n                namespace Game;\n                using Shared;\n                public class Player { Inventory Item = new(); }\n                """,
+            ["Shared/Inventory.cs"] = """\n                namespace Shared;\n                public class Inventory { }\n                """
         };
 
         var result = CSharpDependencyAnalyzer.Analyze(
