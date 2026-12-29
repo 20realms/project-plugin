@@ -581,7 +581,8 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
   }
 });
 
-app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {\n  if (!await enforceRateLimit(request, response, "mcp", 120, 60, userOf(request).subject)) return;
+app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {
+  if (!await enforceRateLimit(request, response, "mcp", 120, 60, userOf(request).subject)) return;
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = createMcpServer(userOf(request));
   response.on("close", () => { void transport.close(); void server.close(); });
