@@ -5,10 +5,10 @@ on:
     branches:
       - main
       - feature/**
+      - project-intelligence/test/**
   pull_request:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   contents: read
