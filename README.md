@@ -16,7 +16,12 @@ The first implementation is a local C#/.NET MCP server using the official Model 
 - `list_files` — inspect a project directory.
 - `read_file` — read bounded UTF-8 text files.
 - `search_text` — search source and documentation files.
-- `create_test_branch` — create a uniquely named isolated GitHub test branch.\n- `read_repository_file` — read source directly from a GitHub branch.\n- `stage_file_edit` / `apply_staged_edit` — preview and approval-gate source changes.\n- `delete_test_branch` — delete only marker-verified Project Intelligence test branches.\n- `run_branch_tests` — wait for GitHub Actions to build and test a managed branch on an isolated runner.\n- `analyze_build_output` — convert compiler output into structured diagnostics.
+- `create_test_branch` — create a uniquely named isolated GitHub test branch.
+- `read_repository_file` — read source directly from a GitHub branch.
+- `stage_file_edit` / `apply_staged_edit` — preview and approval-gate source changes.
+- `delete_test_branch` — delete only marker-verified Project Intelligence test branches.
+- `run_branch_tests` — wait for GitHub Actions to build and test a managed branch on an isolated runner.
+- `analyze_build_output` — convert compiler output into structured diagnostics.
 - `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
 
 Local workspace inspection remains read-only. Source changes are made through the GitHub API on managed test branches, using a stage-preview-approve workflow. The plugin does not invoke the local Git executable.
@@ -24,7 +29,7 @@ Local workspace inspection remains read-only. Source changes are made through th
 ## Requirements
 
 - .NET 10 SDK
-- A GitHub fine-grained token with repository Contents read/write and Actions read permissions (for branch and source operations)
+- A GitHub fine-grained token with repository Contents read/write and Actions read permissions
 - An MCP-compatible host
 
 ## Configure a workspace
@@ -45,7 +50,9 @@ export PROJECT_INTELLIGENCE_ROOTS="$HOME/dev/Part-Time-Gods:$HOME/dev/MyOtherPro
 dotnet run --project ./src/ProjectIntelligence.Server
 ```
 
-Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.\n\nFor GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository and Contents read/write permission. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server. The token also needs Actions read permission so Project Intelligence can inspect workflow results and logs.
+Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.
+
+For GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository with Contents read/write and Actions read permissions. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server. The token also needs Actions read permission so Project Intelligence can inspect workflow results and logs.
 
 ## Transports
 
