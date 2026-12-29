@@ -45,6 +45,12 @@ public static class BranchBuildTools
             Directory.CreateDirectory(workspace.DotNetHomePath);
             Directory.CreateDirectory(workspace.TestResultsPath);
             await client.DownloadBranchArchiveAsync(repository, branch, workspace.ArchivePath, cancellationToken);
+            using (var archive = ZipFile.OpenRead(workspace.ArchivePath))
+            {
+                const long maximumExpandedBytes = 512L * 1024 * 1024;
+                if (archive.Entries.Count > 20000 || archive.Entries.Sum(entry => entry.Length) > maximumExpandedBytes)
+                    throw new InvalidOperationException("The GitHub source archive exceeds extraction safety limits.");
+            }
             ZipFile.ExtractToDirectory(workspace.ArchivePath, workspace.SourcePath, overwriteFiles: false);
             var solutions = Directory.EnumerateFiles(workspace.SourcePath, "*.sln", SearchOption.AllDirectories).ToArray();
             if (solutions.Length != 1)
