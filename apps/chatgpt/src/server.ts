@@ -176,6 +176,67 @@ function createMcpServer(user: UserContext): McpServer {
     }) }] };
   });
 
+  server.registerTool("dispatch_correction", {
+    title: "Start hosted correction",
+    description: "Starts a GitHub Actions correction run for the selected repository. This consumes the user's OpenAI API credits and creates a test branch and possibly a draft pull request. Call only after the user explicitly approves the task.",
+    annotations: { destructiveHint: true },
+    inputSchema: {
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
+      task: z.string().min(10).max(2000)
+    }
+  }, async ({ repository, task }) => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const [owner, repoName] = repository.split("/");
+    const { data: secrets } = await octokit.rest.actions.listRepoSecrets({ owner: owner!, repo: repoName! });
+    if (!secrets.secrets.some(secret => secret.name === "OPENAI_API_KEY")) {
+      throw new Error("OPENAI_API_KEY is not configured. Complete the secure BYOK setup first.");
+    }
+    await octokit.rest.repos.getContent({
+      owner: owner!, repo: repoName!, path: ".github/workflows/project-intelligence-correction.yml"
+    });
+    const { data: repositoryInfo } = await octokit.rest.repos.get({ owner: owner!, repo: repoName! });
+    await octokit.rest.actions.createWorkflowDispatch({
+      owner: owner!, repo: repoName!, workflow_id: "project-intelligence-correction.yml",
+      ref: repositoryInfo.default_branch, inputs: { task }
+    });
+    return { content: [{ type: "text", text: JSON.stringify({
+      dispatched: true, repository, task,
+      workflowUrl: `https://github.com/${repository}/actions/workflows/project-intelligence-correction.yml`,
+      message: "Correction workflow dispatched. Use list_correction_runs to monitor progress. No changes are merged automatically."
+    }) }] };
+  });
+
+  server.registerTool("list_correction_runs", {
+    title: "List correction runs",
+    description: "Lists recent Project Intelligence hosted correction workflow runs for a repository.",
+    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/) }
+  }, async ({ repository }) => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const [owner, repoName] = repository.split("/");
+    const { data } = await octokit.rest.actions.listWorkflowRuns({
+      owner: owner!, repo: repoName!, workflow_id: "project-intelligence-correction.yml", per_page: 10
+    });
+    return { content: [{ type: "text", text: JSON.stringify(data.workflow_runs.map(run => ({
+      id: run.id, runNumber: run.run_number, status: run.status, conclusion: run.conclusion,
+      branch: run.head_branch, createdAt: run.created_at, url: run.html_url
+    }))) }] };
+  });
+
+  server.registerTool("cancel_correction_run", {
+    title: "Cancel correction run",
+    description: "Cancels a running Project Intelligence correction workflow. Requires explicit user approval.",
+    annotations: { destructiveHint: true },
+    inputSchema: {
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
+      runId: z.number().int().positive()
+    }
+  }, async ({ repository, runId }) => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const [owner, repoName] = repository.split("/");
+    await octokit.rest.actions.cancelWorkflowRun({ owner: owner!, repo: repoName!, run_id: runId });
+    return { content: [{ type: "text", text: JSON.stringify({ repository, runId, cancelled: true }) }] };
+  });
+
   return server;
 }
 
