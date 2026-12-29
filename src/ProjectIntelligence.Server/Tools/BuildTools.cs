@@ -172,12 +172,7 @@ public static class BuildTools
             return configured;
         }
 
-        var candidates = new[]
-        {
-            Directory.GetCurrentDirectory(),
-            AppContext.BaseDirectory
-        };
-
+        var candidates = new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory };
         foreach (var candidate in candidates)
         {
             var current = new DirectoryInfo(Path.GetFullPath(candidate));
@@ -187,7 +182,6 @@ public static class BuildTools
                 {
                     return current.FullName;
                 }
-
                 current = current.Parent;
             }
         }
@@ -211,18 +205,9 @@ public static class BuildTools
 
     private static async Task<string> ReadOutputSafely(Task<string> outputTask)
     {
-        try
-        {
-            return await outputTask;
-        }
-        catch (OperationCanceledException)
-        {
-            return "[Output capture was cancelled.]";
-        }
-        catch (IOException exception)
-        {
-            return $"[Output capture failed: {exception.Message}]";
-        }
+        try { return await outputTask; }
+        catch (OperationCanceledException) { return "[Output capture was cancelled.]"; }
+        catch (IOException exception) { return $"[Output capture failed: {exception.Message}]"; }
     }
 
     private static string Truncate(string value) =>
