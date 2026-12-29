@@ -177,7 +177,10 @@ public static class HunkPromotionTools
             var file = byPath[group.Key];
             if (file.Status == "removed")
             {
-                var (_, sha) = await client.ReadFileAsync(repository, promotionBranch, group.Key, cancellationToken);
+                var (currentContent, sha) = await client.ReadFileAsync(repository, promotionBranch, group.Key, cancellationToken);
+                var validatedResult = PromotionDiffEngine.ApplySelectedHunks(currentContent, group.ToArray());
+                if (validatedResult.Length != 0)
+                    throw new InvalidOperationException($"Selected deletion hunk for {group.Key} did not reconstruct an empty file. Promotion stopped.");
                 await client.DeleteFileAsync(repository, promotionBranch, group.Key, sha,
                     $"fix: promote selected correction hunk in {group.Key}", cancellationToken);
                 continue;
@@ -288,7 +291,7 @@ public static class HunkPromotionTools
     private static bool IsWithinProject(string filePath, string projectPath)
     {
         var directory = Path.GetDirectoryName(projectPath)?.Replace('\\', '/') ?? "";
-        return directory.Length == 0 || filePath.StartsWith(directory + "/", StringComparison.Ordinal);
+        return filePath == projectPath || directory.Length == 0 || filePath.StartsWith(directory + "/", StringComparison.Ordinal);
     }
 
     private static string NormalizeRepositoryPath(string directory, string relative)
