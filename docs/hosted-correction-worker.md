@@ -33,11 +33,16 @@ permissions:
 
 jobs:
   correction:
+    permissions:
+      contents: write
+      pull-requests: write
     uses: 20realms/project-plugin/.github/workflows/hosted-correction-reusable.yml@dev
     with:
       task: ${{ inputs.task }}
       base_branch: main
       solution_path: YourSolution.sln
+      worker_ref: dev
+      worker_ref: dev
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
