@@ -152,7 +152,7 @@ public sealed class GitHubRepositoryClient
             .Where(path => path.Length > 0).ToArray();
     }
 
-    public async Task<IReadOnlyList<(string Path, string Status)>> CompareChangedFilesAsync(
+    public async Task<(string MergeBaseSha, IReadOnlyList<(string Path, string Status)> Files)> CompareChangedFilesAsync(
         string repository, string baseBranch, string headBranch, CancellationToken ct)
     {
         var route = $"repos/{ValidateRepository(repository)}/compare/{Uri.EscapeDataString(baseBranch)}...{Uri.EscapeDataString(headBranch)}";
@@ -163,9 +163,12 @@ public sealed class GitHubRepositoryClient
             throw new InvalidOperationException("GitHub compare response did not include a file list.");
         if (files.GetArrayLength() >= 300)
             throw new InvalidOperationException("GitHub compare reached its 300-file response limit. Split the correction into a smaller test branch.");
-        return files.EnumerateArray().Select(file =>
+        var mergeBase = document.RootElement.GetProperty("merge_base_commit").GetProperty("sha").GetString()
+            ?? throw new InvalidOperationException("GitHub compare response did not include its merge-base SHA.");
+        var changed = files.EnumerateArray().Select(file =>
             (file.GetProperty("filename").GetString() ?? "",
              file.TryGetProperty("status", out var status) ? status.GetString() ?? "modified" : "modified")).ToArray();
+        return (mergeBase, changed);
     }
 
     public async Task DeleteFileAsync(
