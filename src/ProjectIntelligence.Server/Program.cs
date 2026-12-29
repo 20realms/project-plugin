@@ -25,10 +25,7 @@ if (args.Contains("--http", StringComparer.OrdinalIgnoreCase))
     webBuilder.Logging.AddConsole();
     webBuilder.Services
         .AddMcpServer()
-        .WithHttpTransport(options =>
-        {
-            options.SessionMode = HttpServerSessionMode.Stateless;
-        })
+        .WithHttpTransport()
         .WithToolsFromAssembly();
 
     var app = webBuilder.Build();
