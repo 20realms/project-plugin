@@ -32,7 +32,7 @@ jobs:
         env:
           SESSION: ${{ runner.temp }}/project-intelligence-session
         run: |
-          mkdir -p "$SESSION/artifacts" "$SESSION/nuget" "$SESSION/dotnet-home" "$SESSION/test-results"
+          mkdir -p "$SESSION/artifacts" "$SESSION/nuget" "$SESSION/dotnet-home" "$SESSION/test-results" "$SESSION/tmp"
           NUGET_PACKAGES="$SESSION/nuget" \
           NUGET_HTTP_CACHE_PATH="$SESSION/nuget-http-cache" \
           NUGET_SCRATCH="$SESSION/nuget-scratch" \
