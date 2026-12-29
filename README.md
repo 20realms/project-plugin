@@ -29,7 +29,7 @@ Local workspace inspection remains read-only. Source changes are made through th
 ## Requirements
 
 - .NET 10 SDK
-- A GitHub fine-grained token with repository Contents read/write and Actions read permissions
+- A GitHub fine-grained token with repository Contents read/write, Actions read, and Pull requests read permissions
 - An MCP-compatible host
 
 ## Configure a workspace
@@ -52,7 +52,7 @@ dotnet run --project ./src/ProjectIntelligence.Server
 
 Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.
 
-For GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository with Contents read/write and Actions read permissions. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server. The token also needs Actions read permission so Project Intelligence can inspect workflow results and logs.
+For GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository with Contents read/write, Actions read, and Pull requests read permissions. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server. The token also needs Actions read permission so Project Intelligence can inspect workflow results and logs.
 
 ## Transports
 
