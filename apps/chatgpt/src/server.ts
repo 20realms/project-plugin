@@ -15,6 +15,7 @@ import { GitHubProviderAdapter } from "./providers/github-provider.js";
 type UserContext = {
   subject: string;
   installationId: number;
+  scopes: ReadonlySet<string>;
 };
 
 type SetupClaims = {
@@ -102,7 +103,8 @@ function authMiddleware() {
       }
       (request as Request & { user: UserContext }).user = {
         subject: payload.sub,
-        installationId: payload.github_installation_id
+        installationId: payload.github_installation_id,
+        scopes: new Set(payload.scope.split(/\s+/))
       };
       next();
     } catch {
@@ -113,6 +115,10 @@ function authMiddleware() {
 
 function userOf(request: Request): UserContext {
   return (request as Request & { user: UserContext }).user;
+}
+
+function requireScope(user: UserContext, scope: string): void {
+  if (!user.scopes.has(scope)) throw new Error("The connected account is missing the required permission: " + scope);
 }
 
 function createMcpServer(user: UserContext): McpServer {
@@ -140,6 +146,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Lists repositories accessible to the connected Project Intelligence GitHub App installation.",
     inputSchema: {}
   }, async () => {
+    requireScope(user, "projects:read");
     const octokit = await getInstallationOctokit(user.installationId);
     const provider = new GitHubProviderAdapter(octokit);
     const repositories = await provider.listRepositories();
@@ -154,6 +161,7 @@ function createMcpServer(user: UserContext): McpServer {
       defaultBranch: z.string().min(1).max(255).regex(/^[A-Za-z0-9._/-]+$/)
     }
   }, async ({ repository, defaultBranch }) => {
+    requireScope(user, "projects:write");
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     const { data: repo } = await octokit.rest.repos.get({ owner: owner!, repo: repoName! });
@@ -182,6 +190,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Checks whether the selected repository has the Project Intelligence workflow and an OpenAI Actions secret configured. Secret values are never returned.",
     inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
   }, async ({ repository }) => {
+    requireScope(user, "projects:read");
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     const [secrets, workflow] = await Promise.all([
@@ -207,6 +216,7 @@ function createMcpServer(user: UserContext): McpServer {
       task: z.string().min(10).max(2000)
     }
   }, async ({ repository, task }) => {
+    requireScope(user, "projects:write");
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     const { data: secrets } = await octokit.rest.actions.listRepoSecrets({ owner: owner!, repo: repoName! });
@@ -255,6 +265,7 @@ function createMcpServer(user: UserContext): McpServer {
       runId: z.number().int().positive()
     }
   }, async ({ repository, runId }) => {
+    requireScope(user, "projects:write");
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     await octokit.rest.actions.cancelWorkflowRun({ owner: owner!, repo: repoName!, run_id: runId });
@@ -305,7 +316,7 @@ app.get("/oauth2/authorize", async (request, response) => {
     const resource = String(request.query.resource ?? "");
     const scope = String(request.query.scope ?? "projects:read projects:write offline_access");
     const clientUrl = new URL(clientId);
-    if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" || clientUrl.username || clientUrl.password || clientUrl.search || clientUrl.hash ||
+    if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" || clientUrl.username || clientUrl.password || clientUrl.search || clientUrl.hash || clientUrl.username || clientUrl.password || clientUrl.search || clientUrl.hash ||
         !/^\/oauth\/(?:[A-Za-z0-9_-]+\/)?client\.json$/.test(clientUrl.pathname)) {
       throw new Error("Unsupported OAuth client metadata URL.");
     }
@@ -382,6 +393,7 @@ app.post("/oauth2/token", express.urlencoded({ extended: false, limit: "16kb" })
     const grantType = String(request.body?.grant_type ?? "");
     const clientId = String(request.body?.client_id ?? "");
     const resource = String(request.body?.resource ?? "");
+    const redirectUri = String(request.body?.redirect_uri ?? "");
     let installationId: number;
     let scope: string;
 
@@ -395,7 +407,7 @@ app.post("/oauth2/token", express.urlencoded({ extended: false, limit: "16kb" })
         installationId: number; resource: string; scope: string;
       };
       const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
-      if (record.clientId !== clientId || record.resource !== resource ||
+      if (record.clientId !== clientId || record.resource !== resource || record.redirectUri !== redirectUri ||
           record.codeChallenge !== challenge || !verifier) {
         throw new Error("Authorization code verification failed.");
       }
@@ -466,6 +478,8 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
     }
     const wasUsed = await redis.set(`setup-used:${claims.jti}`, "1", "EX", 600, "NX");
     if (wasUsed !== "OK") {
+      apiKey = "";
+      request.body.apiKey = "";
       response.status(410).send("This setup link has already been used. Request a new link in ChatGPT.");
       return;
     }
