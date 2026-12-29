@@ -1,11 +1,9 @@
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
@@ -143,7 +141,7 @@ function createMcpServer(user: UserContext): McpServer {
     title: "Configure OpenAI API key",
     description: "Creates a short-lived secure setup link for entering the user's own OpenAI API key. The key is entered on a dedicated HTTPS page, never in chat or a tool argument.",
     inputSchema: {
-      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
       defaultBranch: z.string().min(1).max(255).regex(/^[A-Za-z0-9._/-]+$/)
     }
   }, async ({ repository, defaultBranch }) => {
@@ -173,7 +171,7 @@ function createMcpServer(user: UserContext): McpServer {
   server.registerTool("get_project_setup_status", {
     title: "Check project setup",
     description: "Checks whether the selected repository has the Project Intelligence workflow and an OpenAI Actions secret configured. Secret values are never returned.",
-    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/) }
+    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
   }, async ({ repository }) => {
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
@@ -196,7 +194,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Starts a GitHub Actions correction run for the selected repository. This consumes the user's OpenAI API credits and creates a test branch and possibly a draft pull request. Call only after the user explicitly approves the task.",
     annotations: { destructiveHint: true },
     inputSchema: {
-      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
       task: z.string().min(10).max(2000)
     }
   }, async ({ repository, task }) => {
@@ -225,7 +223,7 @@ function createMcpServer(user: UserContext): McpServer {
   server.registerTool("list_correction_runs", {
     title: "List correction runs",
     description: "Lists recent Project Intelligence hosted correction workflow runs for a repository.",
-    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/) }
+    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
   }, async ({ repository }) => {
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
@@ -244,7 +242,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Cancels a running Project Intelligence correction workflow. Requires explicit user approval.",
     annotations: { destructiveHint: true },
     inputSchema: {
-      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
       runId: z.number().int().positive()
     }
   }, async ({ repository, runId }) => {
