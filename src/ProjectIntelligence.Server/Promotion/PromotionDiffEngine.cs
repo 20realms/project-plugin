@@ -78,9 +78,14 @@ public static class PromotionDiffEngine
             }
 
             if (!active) { active = true; start = oldPosition; }
+            else if (pendingEquals.Count > 0)
+            {
+                removed.AddRange(pendingEquals);
+                inserted.AddRange(pendingEquals);
+                pendingEquals.Clear();
+            }
             if (edit.Kind == '-') { removed.Add(edit.Line); oldPosition++; }
             else inserted.Add(edit.Line);
-            pendingEquals.Clear();
         }
         Flush();
         return result;
