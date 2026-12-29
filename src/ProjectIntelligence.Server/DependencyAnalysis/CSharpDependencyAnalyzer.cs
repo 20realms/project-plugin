@@ -48,11 +48,7 @@ public static partial class CSharpDependencyAnalyzer
             .GroupBy(item => item.type, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Select(item => item.Path).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
-        var namespaceOwners = files
-            .Where(file => file.Namespace.Length > 0)
-            .GroupBy(file => file.Namespace, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Select(file => file.Path).ToArray(), StringComparer.Ordinal);
-
+        var filesByPath = files.ToDictionary(file => file.Path, StringComparer.Ordinal);
         var edges = files.ToDictionary(file => file.Path, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
         foreach (var file in files)
         {
@@ -60,16 +56,14 @@ public static partial class CSharpDependencyAnalyzer
             {
                 if (!typeOwners.TryGetValue(identifier, out var owners)) continue;
                 foreach (var owner in owners)
-                    if (!string.Equals(owner, file.Path, StringComparison.Ordinal))
+                {
+                    if (string.Equals(owner, file.Path, StringComparison.Ordinal)) continue;
+                    var ownerNamespace = filesByPath[owner].Namespace;
+                    if (ownerNamespace.Length == 0 ||
+                        string.Equals(ownerNamespace, file.Namespace, StringComparison.Ordinal) ||
+                        file.Usings.Contains(ownerNamespace))
                         edges[file.Path].Add(owner);
-            }
-
-            foreach (var importedNamespace in file.Usings)
-            {
-                if (!namespaceOwners.TryGetValue(importedNamespace, out var owners)) continue;
-                foreach (var owner in owners)
-                    if (!string.Equals(owner, file.Path, StringComparison.Ordinal))
-                        edges[file.Path].Add(owner);
+                }
             }
         }
 
