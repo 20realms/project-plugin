@@ -44,7 +44,7 @@
 - [x] Clean-branch reconstruction using only explicitly selected hunks
 - [x] Transitive MSBuild ProjectReference dependency discovery
 - [x] Changed shared build configuration candidate detection
-- [ ] C# symbol/namespace dependency analysis and dependency-ordered correction planning
+- [x] Conservative C# type/namespace dependency candidates and dependency-first correction ordering (lexical analysis; semantic validation remains future work)
 - [ ] Godot, JavaScript, and other non-MSBuild dependency graph adapters
 - [ ] Hunk-level rename/copy handling
 - [ ] Persistent correction outcome/audit history outside the tested branch head
