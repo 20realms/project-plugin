@@ -9,7 +9,10 @@
 - [x] Bounded text-file reads
 - [x] Source-text search
 - [x] Read-only Git status
-- [ ] Unit and integration tests
+- [x] Unit tests for disposable build workspace ownership and cleanup
+- [x] Self-test MCP tool with isolated build artifacts and temporary NuGet/CLI caches
+- [x] Automatic cleanup of the owned build workspace after success, failure, or timeout
+- [ ] Validate end-to-end self-test execution on Windows and Linux
 - [ ] Verify end-to-end ChatGPT connection through Secure MCP Tunnel on an eligible workspace
 
 ## v0.2 — Safe change workflow
@@ -22,9 +25,10 @@
 
 ## v0.3 — Build and diagnostics
 
-- [ ] Approved build/test profiles (no arbitrary shell by default)
-- [ ] Capture compiler and test output
+- [x] Fixed self-build/test profile for Project Intelligence
+- [x] Capture compiler and test output
 - [ ] Structured diagnostics
+- [ ] Approved build/test profiles for allowlisted user projects
 - [ ] Project-aware build configuration
 
 ## v0.4 — Engine and IDE adapters
