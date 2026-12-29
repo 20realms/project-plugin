@@ -1,4 +1,5 @@
 using ProjectIntelligence.Server.Promotion;
+using Xunit;
 
 namespace ProjectIntelligence.Tests;
 
@@ -19,8 +20,8 @@ public sealed class PromotionDiffEngineTests
     [Fact]
     public void ApplySelectedHunks_ChangesOnlySelectedSection()
     {
-        var original = "alpha\nbeta\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\niota\nkappa";
-        var changed = "alpha\nBETA\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\nIOTA\nkappa";
+        var original = "alpha\nbeta\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\nlambda\niota\nkappa";
+        var changed = "alpha\nBETA\ngamma\ndelta\nepsilon\nzeta\neta\ntheta\nlambda\nIOTA\nkappa";
         var hunks = PromotionDiffEngine.CreateHunks("Example.cs", original, changed);
 
         var result = PromotionDiffEngine.ApplySelectedHunks(original, [hunks[0]]);
