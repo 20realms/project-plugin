@@ -27,7 +27,11 @@ The first implementation is a C#/.NET MCP server using the official Model Contex
 
 The MCP correction loop remains approval-gated and agent-orchestrated. The hosted worker is a separate opt-in reusable workflow. Each user's own GitHub repository supplies its own OpenAI API key as an Actions secret (BYOK). It proposes bounded C# patches, tests each correction, and opens a draft PR only after tests pass. It never merges.
 
-## ChatGPT app (in development)\n\nA hosted Apps SDK/MCP app foundation is under development in [apps/chatgpt](apps/chatgpt/README.md). It includes GitHub App installation-scoped repository discovery, a secure BYOK setup page, encrypted GitHub Actions secret provisioning, a reviewable workflow pull request, correction dispatch, and run monitoring. Production OAuth authorization, hosting, domain verification, and public app review remain external launch requirements. See [ChatGPT app architecture and release checklist](docs/chatgpt-app.md).\n\n## Hosted correction worker
+## ChatGPT app (in development)
+
+A hosted Apps SDK/MCP app foundation is under development in [apps/chatgpt](apps/chatgpt/README.md). It includes GitHub App installation-scoped repository discovery, OAuth 2.1 authorization with PKCE, a secure BYOK setup page, encrypted GitHub Actions secret provisioning, a reviewable workflow pull request, correction dispatch, and run monitoring. Production hosting, domain verification, a final privacy/terms review, and public app-directory review remain launch requirements. See [ChatGPT app architecture and release checklist](docs/chatgpt-app.md).
+
+## Hosted correction worker
 
 See [Hosted correction worker setup](docs/hosted-correction-worker.md). Each user stores their own `OPENAI_API_KEY` in their own project repository's Actions secrets and invokes the reusable workflow. The worker creates a run-specific branch and is limited to three correction/test iterations. Only existing C# files under `src/` and `tests/` are eligible for model-generated edits. Workflow files, scripts, project configuration, dependency changes, and deletions are blocked.
 
