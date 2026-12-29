@@ -6,7 +6,7 @@ The product is designed to grow into a provider-neutral platform with integratio
 
 ## Current status
 
-**Early development — v0.1 workspace foundation**
+**Early development — v0.2 GitHub-backed safe editing foundation**
 
 The first implementation is a local C#/.NET MCP server using the official Model Context Protocol C# SDK.
 
@@ -16,15 +16,15 @@ The first implementation is a local C#/.NET MCP server using the official Model 
 - `list_files` — inspect a project directory.
 - `read_file` — read bounded UTF-8 text files.
 - `search_text` — search source and documentation files.
-- `get_git_status` — inspect Git status using a fixed read-only command.
+- `create_test_branch` — create a uniquely named isolated GitHub test branch.\n- `read_repository_file` — read source directly from a GitHub branch.\n- `stage_file_edit` / `apply_staged_edit` — preview and approval-gate source changes.\n- `delete_test_branch` — delete only marker-verified Project Intelligence test branches.\n- `run_branch_tests` — download a test branch into a disposable folder and run its .NET tests.\n- `analyze_build_output` — convert compiler output into structured diagnostics.
 - `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
 
-Workspace access is intentionally read-only. The only automatic deletion is cleanup of a uniquely generated, marker-verified build-session directory owned by the build subsystem. It cannot delete project files and it does not expose arbitrary shell commands.
+Local workspace inspection remains read-only. Source changes are made through the GitHub API on managed test branches, using a stage-preview-approve workflow. The plugin does not invoke the local Git executable.
 
 ## Requirements
 
 - .NET 10 SDK
-- Git (for the Git status tool)
+- A GitHub fine-grained token with repository Contents read/write permission (for branch and source operations)
 - An MCP-compatible host
 
 ## Configure a workspace
@@ -45,7 +45,7 @@ export PROJECT_INTELLIGENCE_ROOTS="$HOME/dev/Part-Time-Gods:$HOME/dev/MyOtherPro
 dotnet run --project ./src/ProjectIntelligence.Server
 ```
 
-Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.
+Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.\n\nFor GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository and Contents read/write permission. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server.
 
 ## Transports
 
