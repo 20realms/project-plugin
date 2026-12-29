@@ -1,8 +1,10 @@
 import crypto from "node:crypto";
+import { readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
 import { Redis } from "ioredis";
@@ -103,6 +105,22 @@ function userOf(request: Request): UserContext {
 
 function createMcpServer(user: UserContext): McpServer {
   const server = new McpServer({ name: "project-intelligence", version: "0.1.0" });
+  const dashboardUri = "ui://project-intelligence/dashboard-v1.html";
+  const dashboardScript = readFileSync(new URL("./dashboard.js", import.meta.url), "utf8").replace(/<\\/script/gi, "<\\\\/script");
+  registerAppResource(server, "project-intelligence-dashboard", dashboardUri, {}, async () => ({
+    contents: [{
+      uri: dashboardUri,
+      mimeType: RESOURCE_MIME_TYPE,
+      text: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence</title><body><div id="root"></div><script type="module">${dashboardScript}</script></body></html>`,
+      _meta: { ui: { prefersBorder: true, domain: publicBaseUrl } }
+    }]
+  }));
+  server.registerTool("open_project_dashboard", {
+    title: "Open project dashboard",
+    description: "Opens the Project Intelligence dashboard to select a GitHub repository, configure BYOK, and monitor correction runs.",
+    inputSchema: {},
+    _meta: { ui: { resourceUri: dashboardUri } }
+  }, async () => ({ content: [{ type: "text", text: "Project Intelligence dashboard loaded." }] }));
 
   server.registerTool("list_github_repositories", {
     title: "List GitHub repositories",
@@ -234,7 +252,7 @@ function createMcpServer(user: UserContext): McpServer {
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     await octokit.rest.actions.cancelWorkflowRun({ owner: owner!, repo: repoName!, run_id: runId });
-    return { content: [{ type: "text", text: JSON.stringify({ repository, runId, cancelled: true }) }] };
+    const result = { repository, runId, cancelled: true };\n    return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
   });
 
   return server;
