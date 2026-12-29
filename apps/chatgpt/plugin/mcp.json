@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "project-intelligence": {
+      "url": "https://mcp.example.com/mcp",
+      "auth": {
+        "type": "oauth",
+        "authorizationUrl": "https://auth.example.com/oauth2/authorize",
+        "tokenUrl": "https://auth.example.com/oauth2/token",
+        "client": {
+          "mode": "cimd"
+        },
+        "baseScopes": ["projects:read", "projects:write"]
+      }
+    }
+  }
+}
