@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: ProjectIntelligence.sln
+      worker_ref:
+        description: "Project Intelligence release tag or branch"
+        required: false
+        type: string
+        default: dev
     secrets:
       OPENAI_API_KEY:
         description: "The calling user's own OpenAI API key"
@@ -43,7 +48,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: 20realms/project-plugin
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ inputs.worker_ref }}
           path: .project-intelligence-worker
           persist-credentials: false
 
