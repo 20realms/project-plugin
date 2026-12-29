@@ -16,6 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../ProjectIntelligence.Server/ProjectIntelligence.Server.csproj" />
+    <ProjectReference Include="../../src/ProjectIntelligence.Server/ProjectIntelligence.Server.csproj" />
   </ItemGroup>
 </Project>
