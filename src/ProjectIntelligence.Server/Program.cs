@@ -10,10 +10,10 @@ using ModelContextProtocol.Server;
 if (args.Contains("--http", StringComparer.OrdinalIgnoreCase))
 {
     var token = Environment.GetEnvironmentVariable("PROJECT_INTELLIGENCE_HTTP_TOKEN");
-    if (string.IsNullOrWhiteSpace(token))
+    if (string.IsNullOrWhiteSpace(token) || token.Length < 32)
     {
         throw new InvalidOperationException(
-            "HTTP mode requires PROJECT_INTELLIGENCE_HTTP_TOKEN. Use a long, randomly generated bearer token.");
+            "HTTP mode requires PROJECT_INTELLIGENCE_HTTP_TOKEN with at least 32 characters. Use a long, randomly generated bearer token.");
     }
 
     var portText = Environment.GetEnvironmentVariable("PROJECT_INTELLIGENCE_HTTP_PORT");
@@ -21,7 +21,7 @@ if (args.Contains("--http", StringComparer.OrdinalIgnoreCase))
         ? configuredPort
         : 3001;
 
-    var webBuilder = WebApplication.CreateBuilder(args);
+    var webBuilder = WebApplication.CreateBuilder();
     webBuilder.Logging.AddConsole();
     webBuilder.Services
         .AddMcpServer()
