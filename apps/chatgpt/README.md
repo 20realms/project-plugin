@@ -11,7 +11,7 @@ This service is the hosted Apps SDK/MCP entry point and secure BYOK setup portal
 - Short-lived, signed, single-use OpenAI key setup links.
 - Dedicated HTTPS form for entering the OpenAI API key; the key is never a tool argument or chat message.
 - GitHub Actions secret encryption with libsodium sealed boxes and GitHub's repository public key.
-- Automated installation of the reusable correction workflow, pinned to an immutable worker commit.
+- Automated proposal of the reusable correction workflow as a draft pull request, pinned to an immutable worker commit.
 - Setup status that reports only whether the secret exists; it never returns secret values.
 
 ## Authentication contract
@@ -21,7 +21,7 @@ The MCP endpoint expects an OAuth 2.1 access token from the configured authoriza
 - `sub`: stable user identifier.
 - `github_installation_id`: numeric GitHub App installation ID granted by that user.
 
-The authorization server must implement the MCP OAuth authorization requirements, including protected-resource metadata, authorization-server metadata, PKCE S256, and resource parameter handling. It must not mint an installation claim until the GitHub App installation has been verified for that user. The app rejects tokens without this claim.
+The built-in authorization server implements protected-resource metadata, authorization-server metadata, PKCE S256, resource binding, CIMD validation, and refresh-token rotation. It issues a token only after verifying that the GitHub App installation belongs to this app.
 
 The service implements the OAuth authorization-code flow with PKCE S256, CIMD client metadata validation, resource binding, refresh-token rotation, protected-resource metadata, authorization-server metadata, and JWKS publication. The GitHub App installation callback verifies that the installation belongs to this app before issuing a code. Configure the production domain, signing keys, and GitHub App credentials before exposing this endpoint to ChatGPT. Do not replace this with an unauthenticated MCP endpoint or a shared maintainer token.
 
@@ -65,8 +65,8 @@ The setup portal should run behind HTTPS. Configure request-body redaction in th
 ## Deployment requirements still external to this repository
 
 - Public production HTTPS domain and TLS.
-- Production OAuth 2.1 authorization server with GitHub App installation linking.
-- Registered GitHub App ID/private key and approved permission set.
+- Registered GitHub App ID/slug/private key and approved permission set.
+- RSA signing key pair and setup-link signing secret in the hosting secret manager.
 - Redis service.
 - Hosting secret configuration and monitoring.
 - OpenAI app package metadata, privacy policy, support contact, domain verification, and app-directory review.
