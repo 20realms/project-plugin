@@ -139,7 +139,7 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Opens the Project Intelligence dashboard to select a GitHub repository, configure BYOK, and monitor correction runs.",
     inputSchema: {},
     _meta: { ui: { resourceUri: dashboardUri } }
-  }, async () => ({ content: [{ type: "text", text: "Project Intelligence dashboard loaded." }] }));
+  }, async () => {\n    requireScope(user, "projects:read");\n    return { content: [{ type: "text", text: "Project Intelligence dashboard loaded." }] };\n  });
 
   server.registerTool("list_github_repositories", {
     title: "List GitHub repositories",
@@ -333,7 +333,8 @@ app.get("/oauth2/authorize", async (request, response) => {
     }
     const metadataResponse = await fetch(clientUrl, { signal: AbortSignal.timeout(5000), redirect: "error" });
     if (!metadataResponse.ok) throw new Error("Could not validate the OAuth client metadata.");
-    const clientMetadata = await metadataResponse.json() as { client_id?: unknown; redirect_uris?: unknown };\n    if (clientMetadata.client_id !== undefined && clientMetadata.client_id !== clientId) throw new Error("OAuth client metadata identifier mismatch.");
+    const clientMetadata = await metadataResponse.json() as { client_id?: unknown; redirect_uris?: unknown };
+    if (clientMetadata.client_id !== undefined && clientMetadata.client_id !== clientId) throw new Error("OAuth client metadata identifier mismatch.");
     if (!Array.isArray(clientMetadata.redirect_uris) ||
         !clientMetadata.redirect_uris.includes(redirectUri)) {
       throw new Error("The redirect URI is not registered by this OAuth client.");
