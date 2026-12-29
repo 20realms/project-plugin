@@ -67,6 +67,8 @@ public static class BuildTools
             startInfo.ArgumentList.Add("trx;LogFileName=project-intelligence-tests.trx");
 
             startInfo.Environment["NUGET_PACKAGES"] = workspace.NuGetPackagesPath;
+            startInfo.Environment["NUGET_HTTP_CACHE_PATH"] = Path.Combine(workspace.DirectoryPath, "nuget-http-cache");
+            startInfo.Environment["NUGET_SCRATCH"] = Path.Combine(workspace.DirectoryPath, "nuget-scratch");
             startInfo.Environment["DOTNET_CLI_HOME"] = workspace.DotNetHomePath;
             startInfo.Environment["DOTNET_NOLOGO"] = "1";
             startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
@@ -100,7 +102,16 @@ public static class BuildTools
                 }
                 catch (System.ComponentModel.Win32Exception)
                 {
-                    // Cleanup still runs; report the timeout/cancellation.
+                    executionError = "The build process could not be terminated safely; its owned temporary folder was retained.";
+                    return JsonSerializer.Serialize(new
+                    {
+                        project = "Project Intelligence", repository = repositoryRoot, exitCode = (int?)null,
+                        passed = false, timedOut, cancelled = cancellationToken.IsCancellationRequested,
+                        output = string.Empty, errorOutput = string.Empty, executionError,
+                        temporaryWorkspaceDeleted = false,
+                        cleanupWarning = "The build process may still be running. Its isolated workspace was deliberately not deleted.",
+                        testResultsRetained = false
+                    }, JsonOptions);
                 }
             }
 
