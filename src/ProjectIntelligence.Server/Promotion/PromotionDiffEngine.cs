@@ -17,7 +17,7 @@ public static class PromotionDiffEngine
         if (baseContent == sourceContent) return [];
         var oldLines = Split(baseContent);
         var newLines = Split(sourceContent);
-        if ((long)oldLines.Length * newLines.Length > MaximumLcsCells)
+        if (oldLines.Length > 10000 || newLines.Length > 10000 || (long)oldLines.Length * newLines.Length > MaximumLcsCells)
             return [CreateWholeFileHunk(path, oldLines, newLines)];
 
         var lcs = new int[oldLines.Length + 1, newLines.Length + 1];
