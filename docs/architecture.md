@@ -34,6 +34,10 @@ ChatGPT cannot connect directly to a bare local MCP process. A remote HTTPS endp
 - Build output, NuGet package cache, .NET CLI home, and test results are isolated inside that one session directory. Cleanup traverses without following symbolic links. If safe cleanup cannot be established, it refuses to delete.
 - HTTP mode is loopback-only and requires a bearer token.
 
+## GitHub configuration
+
+Set `PROJECT_INTELLIGENCE_GITHUB_TOKEN` to a fine-grained token scoped to the target repository with Contents read/write, Actions read, and Pull requests read permissions. Store it in the host environment or a secret manager, never in source control. ChatGPT's connected GitHub account does not automatically pass its credentials to the separately running MCP server.
+
 ## Configuration
 
 Set `PROJECT_INTELLIGENCE_ROOTS` to one or more absolute project directories. Separate multiple roots with the platform path separator (semicolon on Windows, colon on Linux/macOS).
