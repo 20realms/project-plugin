@@ -123,8 +123,14 @@ def main() -> int:
     run_id = os.environ.get("GITHUB_RUN_ID", "manual")
     if not task:
         raise RuntimeError("A correction task is required.")
-    if base != "dev" or repo != "20realms/project-plugin":
-        raise RuntimeError("Worker restricted to 20realms/project-plugin dev.")
+    if not repo or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        raise RuntimeError("A valid caller repository is required.")
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", base) or ".." in base.split("/"):
+        raise RuntimeError("The requested base branch is invalid.")
+    solution = os.environ.get("DOTNET_SOLUTION_PATH", "ProjectIntelligence.sln")
+    solution_path = (ROOT / solution).resolve()
+    if not solution.endswith(".sln") or ROOT.resolve() not in solution_path.parents or not solution_path.is_file():
+        raise RuntimeError("DOTNET_SOLUTION_PATH must identify an existing .sln file inside the checked-out repository.")
     branch = f"project-intelligence/auto-correction/{run_id}"
     run(["git", "config", "user.name", "github-actions[bot]"])
     run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"])
@@ -159,18 +165,18 @@ def main() -> int:
         push_args = ["git", "push", "-u", "origin", branch] if iteration == 1 else ["git", "push", "origin", branch]
         run(push_args)
 
-        test = run(["dotnet", "test", "ProjectIntelligence.sln",
+        test = run(["dotnet", "test", str(solution_path),
                     "--configuration", "Release", "--verbosity", "minimal"], check=False)
         diagnostics = test.stdout or f"dotnet test exited {test.returncode}."
         if test.returncode == 0:
             title = f"fix: {summary or 'automated correction'}"[:120]
             body = (
                 "## Hosted correction summary\n\n" + summary + "\n\n"
-                f"- Base: dev\n- Correction iterations: {iteration}/{MAX_ITERATIONS}\n"
-                "- Validation: dotnet test ProjectIntelligence.sln --configuration Release\n"
+                f"- Base: {base}\n- Correction iterations: {iteration}/{MAX_ITERATIONS}\n"
+                f"- Validation: dotnet test {solution}\n"
                 "- Human review and merge required. This workflow never merges automatically.\n"
             )
-            run(["gh", "pr", "create", "--draft", "--base", "dev", "--head", branch,
+            run(["gh", "pr", "create", "--draft", "--base", base, "--head", branch,
                  "--title", title, "--body", body])
             print(f"Draft pull request created from {branch}.")
             return 0
