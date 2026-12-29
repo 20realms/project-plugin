@@ -1,6 +1,4 @@
 import crypto from "node:crypto";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
@@ -210,7 +208,7 @@ app.get("/setup/openai-key", async (request, response) => {
 
 app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maximumBodyBytes }), async (request, response) => {
   const token = String(request.body?.token ?? "");
-  const apiKey = String(request.body?.apiKey ?? "");
+  let apiKey = String(request.body?.apiKey ?? "");
   const solutionPath = String(request.body?.solutionPath ?? "");
   try {
     const claims = await verifySetupToken(token);
@@ -240,6 +238,13 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
 
     const workflow = `name: Project Intelligence correction\n\non:\n  workflow_dispatch:\n    inputs:\n      task:\n        description: "Describe the correction to perform"\n        required: true\n        type: string\n\npermissions:\n  contents: read\n\njobs:\n  correction:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: ${workerRepository}/.github/workflows/hosted-correction-reusable.yml@${workerCommit}\n    with:\n      task: ${"${{ inputs.task }}"}\n      base_branch: ${claims.defaultBranch}\n      solution_path: ${solutionPath}\n      worker_ref: ${workerCommit}\n    secrets:\n      OPENAI_API_KEY: ${"${{ secrets.OPENAI_API_KEY }}"}\n`;
     const workflowPath = ".github/workflows/project-intelligence-correction.yml";
+    const setupBranch = `project-intelligence/setup-${claims.jti.slice(0, 8)}`;
+    const { data: baseRef } = await octokit.rest.git.getRef({
+      owner: owner!, repo: repoName!, ref: `heads/${claims.defaultBranch}`
+    });
+    await octokit.rest.git.createRef({
+      owner: owner!, repo: repoName!, ref: `refs/heads/${setupBranch}`, sha: baseRef.object.sha
+    });
     let existingSha: string | undefined;
     try {
       const existing = await octokit.rest.repos.getContent({ owner: owner!, repo: repoName!, path: workflowPath, ref: claims.defaultBranch });
@@ -249,14 +254,21 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
       owner: owner!, repo: repoName!, path: workflowPath,
       message: "chore: configure Project Intelligence hosted correction",
       content: Buffer.from(workflow, "utf8").toString("base64"),
-      branch: claims.defaultBranch,
+      branch: setupBranch,
       ...(existingSha ? { sha: existingSha } : {})
     });
+    const pullRequest = await octokit.rest.pulls.create({
+      owner: owner!, repo: repoName!, head: setupBranch, base: claims.defaultBranch,
+      title: "chore: configure Project Intelligence hosted correction",
+      body: "Installs the Project Intelligence hosted correction workflow. The API key is stored separately as an encrypted GitHub Actions secret. Review the workflow before merging.",
+      draft: true
+    });
 
-    // Remove the plaintext reference as soon as the GitHub API calls finish.
+    apiKey = "";
     request.body.apiKey = "";
-    response.type("html").send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Setup complete</title><body style=\"font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px\"><h1>Project Intelligence is configured</h1><p>The OpenAI API key was encrypted and saved as the repository Actions secret OPENAI_API_KEY. The workflow was installed. The key was not stored by Project Intelligence.</p><p>Return to ChatGPT and ask Project Intelligence to check your project setup.</p></body></html>");
+    response.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Setup prepared</title><body style="font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px"><h1>Project Intelligence setup prepared</h1><p>The OpenAI API key was encrypted and saved as the repository Actions secret OPENAI_API_KEY. The workflow was proposed in a draft pull request so you can review it before enabling automation.</p><p><a href="${htmlEscape(pullRequest.data.html_url)}">Review setup pull request</a></p><p>Return to ChatGPT after merging the pull request and ask Project Intelligence to check your project setup.</p></body></html>`);
   } catch (error) {
+    apiKey = "";
     request.body.apiKey = "";
     const message = error instanceof Error ? error.message : "Setup failed.";
     response.status(400).type("text").send(message);
