@@ -1,4 +1,5 @@
 using ProjectIntelligence.Server.Workspace;
+using Xunit;
 
 namespace ProjectIntelligence.Tests;
 
