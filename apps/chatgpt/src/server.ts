@@ -139,7 +139,10 @@ function createMcpServer(user: UserContext): McpServer {
     description: "Opens the Project Intelligence dashboard to select a GitHub repository, configure BYOK, and monitor correction runs.",
     inputSchema: {},
     _meta: { ui: { resourceUri: dashboardUri } }
-  }, async () => {\n    requireScope(user, "projects:read");\n    return { content: [{ type: "text", text: "Project Intelligence dashboard loaded." }] };\n  });
+  }, async () => {
+    requireScope(user, "projects:read");
+    return { content: [{ type: "text", text: "Project Intelligence dashboard loaded." }] };
+  });
 
   server.registerTool("list_github_repositories", {
     title: "List GitHub repositories",
