@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
@@ -106,15 +108,16 @@ function userOf(request: Request): UserContext {
 function createMcpServer(user: UserContext): McpServer {
   const server = new McpServer({ name: "project-intelligence", version: "0.1.0" });
   const dashboardUri = "ui://project-intelligence/dashboard-v1.html";
-  const dashboardScript = readFileSync(new URL("./dashboard.js", import.meta.url), "utf8").replace(/<\\/script/gi, "<\\\\/script");
+  const dashboardScript = readFileSync(new URL("./dashboard.js", import.meta.url), "utf8");
   registerAppResource(server, "project-intelligence-dashboard", dashboardUri, {}, async () => ({
     contents: [{
       uri: dashboardUri,
       mimeType: RESOURCE_MIME_TYPE,
-      text: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence</title><body><div id="root"></div><script type="module">${dashboardScript}</script></body></html>`,
+      text: '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence</title><body><div id="root"></div><script type="module">' + dashboardScript + '</script></body></html>',
       _meta: { ui: { prefersBorder: true, domain: publicBaseUrl } }
     }]
   }));
+
   server.registerTool("open_project_dashboard", {
     title: "Open project dashboard",
     description: "Opens the Project Intelligence dashboard to select a GitHub repository, configure BYOK, and monitor correction runs.",
@@ -129,33 +132,28 @@ function createMcpServer(user: UserContext): McpServer {
   }, async () => {
     const octokit = await getInstallationOctokit(user.installationId);
     const result = await octokit.paginate(octokit.rest.apps.listReposAccessibleToInstallation, { per_page: 100 });
-    return {
-      content: [{ type: "text", text: JSON.stringify(result.map(repo => ({
-        fullName: repo.full_name, private: repo.private, defaultBranch: repo.default_branch,
-        permissions: repo.permissions
-      }))) }]
-    };
+    const repositories = result.map(repo => ({
+      fullName: repo.full_name, private: repo.private, defaultBranch: repo.default_branch,
+      permissions: repo.permissions
+    }));
+    return { structuredContent: { repositories }, content: [{ type: "text", text: JSON.stringify({ repositories }) }] };
   });
 
   server.registerTool("create_openai_key_setup_link", {
     title: "Configure OpenAI API key",
     description: "Creates a short-lived secure setup link for entering the user's own OpenAI API key. The key is entered on a dedicated HTTPS page, never in chat or a tool argument.",
     inputSchema: {
-      repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/),
       defaultBranch: z.string().min(1).max(255).regex(/^[A-Za-z0-9._/-]+$/)
     }
   }, async ({ repository, defaultBranch }) => {
     const octokit = await getInstallationOctokit(user.installationId);
-    const { data: repo } = await octokit.rest.repos.get({ owner: repository.split("/")[0]!, repo: repository.split("/")[1]! });
-    if (repo.default_branch !== defaultBranch) {
-      throw new Error("Select the repository's current default branch or refresh repository details.");
-    }
+    const [owner, repoName] = repository.split("/");
+    const { data: repo } = await octokit.rest.repos.get({ owner: owner!, repo: repoName! });
+    if (repo.default_branch !== defaultBranch) throw new Error("Select the repository's current default branch or refresh repository details.");
     const jti = crypto.randomUUID();
     const token = await new SignJWT({
-      installationId: user.installationId,
-      repository,
-      defaultBranch,
-      jti
+      installationId: user.installationId, repository, defaultBranch, jti
     }).setProtectedHeader({ alg: "HS256" })
       .setIssuer("project-intelligence-setup")
       .setAudience("github-secret-provisioning")
@@ -163,35 +161,34 @@ function createMcpServer(user: UserContext): McpServer {
       .setIssuedAt()
       .setExpirationTime("10m")
       .sign(setupSecret);
-    return {
-      content: [{ type: "text", text: JSON.stringify({
-        setupUrl: `${publicBaseUrl}/setup/openai-key?token=${encodeURIComponent(token)}`,
-        expiresInSeconds: 600,
-        repository,
-        instructions: "Open this secure link to enter your OpenAI API key. Do not paste the key into ChatGPT."
-      }) }]
+    const setup = {
+      setupUrl: publicBaseUrl + "/setup/openai-key?token=" + encodeURIComponent(token),
+      expiresInSeconds: 600,
+      repository,
+      instructions: "Open this secure link to enter your OpenAI API key. Do not paste the key into ChatGPT."
     };
+    return { structuredContent: setup, content: [{ type: "text", text: JSON.stringify(setup) }] };
   });
 
   server.registerTool("get_project_setup_status", {
     title: "Check project setup",
     description: "Checks whether the selected repository has the Project Intelligence workflow and an OpenAI Actions secret configured. Secret values are never returned.",
-    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
+    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/) }
   }, async ({ repository }) => {
     const octokit = await getInstallationOctokit(user.installationId);
+    const [owner, repoName] = repository.split("/");
     const [secrets, workflow] = await Promise.all([
-      octokit.rest.actions.listRepoSecrets({ owner: repository.split("/")[0]!, repo: repository.split("/")[1]! }),
+      octokit.rest.actions.listRepoSecrets({ owner: owner!, repo: repoName! }),
       octokit.rest.repos.getContent({
-        owner: repository.split("/")[0]!, repo: repository.split("/")[1]!,
-        path: ".github/workflows/project-intelligence-correction.yml"
+        owner: owner!, repo: repoName!, path: ".github/workflows/project-intelligence-correction.yml"
       }).catch(() => null)
     ]);
     const configured = secrets.data.secrets.some(secret => secret.name === "OPENAI_API_KEY");
-    return { content: [{ type: "text", text: JSON.stringify({
+    const status = {
       repository, githubSecretConfigured: configured,
-      workflowInstalled: workflow !== null,
-      ready: configured && workflow !== null
-    }) }] };
+      workflowInstalled: workflow !== null, ready: configured && workflow !== null
+    };
+    return { structuredContent: status, content: [{ type: "text", text: JSON.stringify(status) }] };
   });
 
   server.registerTool("dispatch_correction", {
@@ -217,11 +214,12 @@ function createMcpServer(user: UserContext): McpServer {
       owner: owner!, repo: repoName!, workflow_id: "project-intelligence-correction.yml",
       ref: repositoryInfo.default_branch, inputs: { task }
     });
-    return { content: [{ type: "text", text: JSON.stringify({
+    const dispatch = {
       dispatched: true, repository, task,
-      workflowUrl: `https://github.com/${repository}/actions/workflows/project-intelligence-correction.yml`,
+      workflowUrl: "https://github.com/" + repository + "/actions/workflows/project-intelligence-correction.yml",
       message: "Correction workflow dispatched. Use list_correction_runs to monitor progress. No changes are merged automatically."
-    }) }] };
+    };
+    return { structuredContent: dispatch, content: [{ type: "text", text: JSON.stringify(dispatch) }] };
   });
 
   server.registerTool("list_correction_runs", {
@@ -234,10 +232,11 @@ function createMcpServer(user: UserContext): McpServer {
     const { data } = await octokit.rest.actions.listWorkflowRuns({
       owner: owner!, repo: repoName!, workflow_id: "project-intelligence-correction.yml", per_page: 10
     });
-    return { content: [{ type: "text", text: JSON.stringify(data.workflow_runs.map(run => ({
+    const runs = data.workflow_runs.map(run => ({
       id: run.id, runNumber: run.run_number, status: run.status, conclusion: run.conclusion,
       branch: run.head_branch, createdAt: run.created_at, url: run.html_url
-    }))) }] };
+    }));
+    return { structuredContent: { runs }, content: [{ type: "text", text: JSON.stringify({ runs }) }] };
   });
 
   server.registerTool("cancel_correction_run", {
@@ -252,12 +251,12 @@ function createMcpServer(user: UserContext): McpServer {
     const octokit = await getInstallationOctokit(user.installationId);
     const [owner, repoName] = repository.split("/");
     await octokit.rest.actions.cancelWorkflowRun({ owner: owner!, repo: repoName!, run_id: runId });
-    const result = { repository, runId, cancelled: true };\n    return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+    const result = { repository, runId, cancelled: true };
+    return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
   });
 
   return server;
 }
-
 const app = express();
 app.disable("x-powered-by");
 app.use((request, response, next) => {
