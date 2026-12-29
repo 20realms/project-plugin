@@ -10,6 +10,7 @@ import { jwtVerify, createRemoteJWKSet, SignJWT, importPKCS8, importSPKI, export
 import { Redis } from "ioredis";
 import { z } from "zod";
 import { encryptForGitHub, validateOpenAiApiKey } from "./github-secrets.js";
+import { GitHubProviderAdapter } from "./providers/github-provider.js";
 
 type UserContext = {
   subject: string;
@@ -140,11 +141,8 @@ function createMcpServer(user: UserContext): McpServer {
     inputSchema: {}
   }, async () => {
     const octokit = await getInstallationOctokit(user.installationId);
-    const result = await octokit.paginate(octokit.rest.apps.listReposAccessibleToInstallation, { per_page: 100 });
-    const repositories = result.map(repo => ({
-      fullName: repo.full_name, private: repo.private, defaultBranch: repo.default_branch,
-      permissions: repo.permissions
-    }));
+    const provider = new GitHubProviderAdapter(octokit);
+    const repositories = await provider.listRepositories();
     return { structuredContent: { repositories }, content: [{ type: "text", text: JSON.stringify({ repositories }) }] };
   });
 
