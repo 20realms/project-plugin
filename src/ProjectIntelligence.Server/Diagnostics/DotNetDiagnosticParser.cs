@@ -18,7 +18,17 @@ public static partial class DotNetDiagnosticParser
         foreach (var line in output.Split('\n'))
         {
             var raw = line.TrimEnd('\r');
-            var match = Pattern().Match(raw);
+            var normalized = raw;
+            var annotation = normalized.IndexOf("##[error]", StringComparison.OrdinalIgnoreCase);
+            if (annotation < 0) annotation = normalized.IndexOf("##[warning]", StringComparison.OrdinalIgnoreCase);
+            if (annotation >= 0) normalized = normalized[(annotation + (normalized.AsSpan(annotation).StartsWith("##[error]", StringComparison.OrdinalIgnoreCase) ? 9 : 11))..];
+            else
+            {
+                var timestampEnd = normalized.IndexOf("Z ", StringComparison.Ordinal);
+                if (timestampEnd > 0 && normalized.StartsWith("20", StringComparison.Ordinal))
+                    normalized = normalized[(timestampEnd + 2)..];
+            }
+            var match = Pattern().Match(normalized.TrimStart());
             if (!match.Success) continue;
             results.Add(new BuildDiagnostic(match.Groups["severity"].Value.ToLowerInvariant(),
                 match.Groups["code"].Value, match.Groups["message"].Value.Trim(),
