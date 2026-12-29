@@ -1,0 +1,29 @@
+{
+  "name": "project-intelligence",
+  "version": "0.1.0",
+  "description": "Understand, test, and safely improve software projects with GitHub-backed development tools.",
+  "publisher": {
+    "name": "20realms"
+  },
+  "mcp": "mcp.json",
+  "categories": ["developer-tools"],
+  "review": {
+    "test_cases": [
+      {
+        "name": "Connect a GitHub repository",
+        "prompt": "Show me the GitHub repositories connected to Project Intelligence.",
+        "expected_behavior": "List only repositories accessible to the user's GitHub App installation."
+      },
+      {
+        "name": "Configure BYOK securely",
+        "prompt": "Set up my OpenAI API key for this repository.",
+        "expected_behavior": "Return a short-lived HTTPS setup link. Never request or accept the API key in chat."
+      },
+      {
+        "name": "Check project setup",
+        "prompt": "Check whether my repository is configured for hosted corrections.",
+        "expected_behavior": "Report whether the repository secret and workflow exist without exposing secret values."
+      }
+    ]
+  }
+}
