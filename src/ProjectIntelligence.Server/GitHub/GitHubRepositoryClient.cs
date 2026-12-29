@@ -140,8 +140,14 @@ public sealed class GitHubRepositoryClient
         string repository, string branch, CancellationToken ct)
     {
         var head = await GetBranchHeadAsync(repository, branch, ct);
+        using var commitResponse = await _http.GetAsync(
+            $"repos/{ValidateRepository(repository)}/git/commits/{Uri.EscapeDataString(head)}", ct);
+        await EnsureSuccess(commitResponse, ct);
+        using var commitDocument = JsonDocument.Parse(await commitResponse.Content.ReadAsStringAsync(ct));
+        var treeSha = commitDocument.RootElement.GetProperty("tree").GetProperty("sha").GetString()
+            ?? throw new InvalidOperationException("GitHub returned a commit without a tree SHA.");
         using var response = await _http.GetAsync(
-            $"repos/{ValidateRepository(repository)}/git/trees/{Uri.EscapeDataString(head)}?recursive=1", ct);
+            $"repos/{ValidateRepository(repository)}/git/trees/{Uri.EscapeDataString(treeSha)}?recursive=1", ct);
         await EnsureSuccess(response, ct);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         if (document.RootElement.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
