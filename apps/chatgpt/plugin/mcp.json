@@ -10,8 +10,15 @@
             "type": "oauth",
             "authorizationUrl": "https://mcp.example.com/oauth2/authorize",
             "tokenUrl": "https://mcp.example.com/oauth2/token",
-            "client": { "mode": "cimd" },
-            "baseScopes": ["projects:read", "projects:write", "offline_access"]
+            "client": {
+              "mode": "cimd"
+            },
+            "baseScopes": [
+              "projects:read",
+              "projects:write",
+              "offline_access"
+            ],
+            "resource": "https://mcp.example.com/mcp"
           }
         }
       }
