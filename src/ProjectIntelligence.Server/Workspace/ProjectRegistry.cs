@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 namespace ProjectIntelligence.Server.Workspace;
 
 public sealed record ProjectRoot(string Name, string Path);
