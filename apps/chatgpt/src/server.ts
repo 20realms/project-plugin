@@ -1,0 +1,288 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { createAppAuth } from "@octokit/auth-app";
+import { Octokit } from "@octokit/rest";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
+import Redis from "ioredis";
+import { z } from "zod";
+import { encryptForGitHub, validateOpenAiApiKey } from "./github-secrets.js";
+
+type UserContext = {
+  subject: string;
+  installationId: number;
+};
+
+type SetupClaims = {
+  sub: string;
+  installationId: number;
+  repository: string;
+  defaultBranch: string;
+  jti: string;
+};
+
+const required = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+};
+
+const publicBaseUrl = required("PUBLIC_BASE_URL").replace(/\/$/, "");
+const setupSecret = new TextEncoder().encode(required("SETUP_LINK_SIGNING_SECRET"));
+if (setupSecret.length < 32) throw new Error("SETUP_LINK_SIGNING_SECRET must be at least 32 bytes.");
+const jwks = createRemoteJWKSet(new URL(required("AUTH_JWKS_URL")));
+const redis = new Redis(required("REDIS_URL"), { maxRetriesPerRequest: 2, enableReadyCheck: true });
+const appId = required("GITHUB_APP_ID");
+const appPrivateKey = required("GITHUB_APP_PRIVATE_KEY").replace(/\\n/g, "\n");
+const workerCommit = process.env.WORKER_RELEASE_SHA ?? "2d3b89794b5633b14b1be26b966c3014f739ebb3";
+const workerRepository = process.env.WORKER_REPOSITORY ?? "20realms/project-plugin";
+const maximumBodyBytes = "8kb";
+
+function htmlEscape(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character] ?? character);
+}
+
+async function verifySetupToken(token: string): Promise<SetupClaims> {
+  const { payload } = await jwtVerify(token, setupSecret, {
+    issuer: "project-intelligence-setup",
+    audience: "github-secret-provisioning",
+    algorithms: ["HS256"]
+  });
+  if (typeof payload.sub !== "string" ||
+      typeof payload.installationId !== "number" ||
+      typeof payload.repository !== "string" ||
+      typeof payload.defaultBranch !== "string" ||
+      typeof payload.jti !== "string") {
+    throw new Error("Invalid setup token.");
+  }
+  return payload as unknown as SetupClaims;
+}
+
+async function getInstallationOctokit(installationId: number): Promise<Octokit> {
+  const auth = createAppAuth({ appId, privateKey: appPrivateKey, installationId });
+  const installation = await auth({ type: "installation" });
+  return new Octokit({ auth: installation.token });
+}
+
+function authMiddleware() {
+  return async (request: Request, response: Response, next: NextFunction) => {
+    try {
+      const header = request.header("authorization") ?? "";
+      const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(header);
+      if (!match) {
+        response.setHeader("WWW-Authenticate", 'Bearer realm="Project Intelligence"');
+        response.status(401).json({ error: "Authentication required." });
+        return;
+      }
+      const { payload } = await jwtVerify(match[1]!, jwks, {
+        issuer: required("AUTH_ISSUER"),
+        audience: required("AUTH_AUDIENCE"),
+        algorithms: ["RS256", "ES256"]
+      });
+      if (typeof payload.sub !== "string" || typeof payload.github_installation_id !== "number") {
+        response.status(403).json({ error: "The connected identity is not linked to a GitHub App installation." });
+        return;
+      }
+      (request as Request & { user: UserContext }).user = {
+        subject: payload.sub,
+        installationId: payload.github_installation_id
+      };
+      next();
+    } catch {
+      response.status(401).json({ error: "The access token is invalid or expired." });
+    }
+  };
+}
+
+function userOf(request: Request): UserContext {
+  return (request as Request & { user: UserContext }).user;
+}
+
+function createMcpServer(user: UserContext): McpServer {
+  const server = new McpServer({ name: "project-intelligence", version: "0.1.0" });
+
+  server.registerTool("list_github_repositories", {
+    title: "List GitHub repositories",
+    description: "Lists repositories accessible to the connected Project Intelligence GitHub App installation.",
+    inputSchema: {}
+  }, async () => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const result = await octokit.paginate(octokit.rest.apps.listReposAccessibleToInstallation, { per_page: 100 });
+    return {
+      content: [{ type: "text", text: JSON.stringify(result.map(repo => ({
+        fullName: repo.full_name, private: repo.private, defaultBranch: repo.default_branch,
+        permissions: repo.permissions
+      }))) }]
+    };
+  });
+
+  server.registerTool("create_openai_key_setup_link", {
+    title: "Configure OpenAI API key",
+    description: "Creates a short-lived secure setup link for entering the user's own OpenAI API key. The key is entered on a dedicated HTTPS page, never in chat or a tool argument.",
+    inputSchema: {
+      repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+      defaultBranch: z.string().min(1).max(255).regex(/^[A-Za-z0-9._/-]+$/)
+    }
+  }, async ({ repository, defaultBranch }) => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const { data: repo } = await octokit.rest.repos.get({ owner: repository.split("/")[0]!, repo: repository.split("/")[1]! });
+    if (repo.default_branch !== defaultBranch) {
+      throw new Error("Select the repository's current default branch or refresh repository details.");
+    }
+    const jti = crypto.randomUUID();
+    const token = await new SignJWT({
+      installationId: user.installationId,
+      repository,
+      defaultBranch,
+      jti
+    }).setProtectedHeader({ alg: "HS256" })
+      .setIssuer("project-intelligence-setup")
+      .setAudience("github-secret-provisioning")
+      .setSubject(user.subject)
+      .setIssuedAt()
+      .setExpirationTime("10m")
+      .sign(setupSecret);
+    return {
+      content: [{ type: "text", text: JSON.stringify({
+        setupUrl: `${publicBaseUrl}/setup/openai-key?token=${encodeURIComponent(token)}`,
+        expiresInSeconds: 600,
+        repository,
+        instructions: "Open this secure link to enter your OpenAI API key. Do not paste the key into ChatGPT."
+      }) }]
+    };
+  });
+
+  server.registerTool("get_project_setup_status", {
+    title: "Check project setup",
+    description: "Checks whether the selected repository has the Project Intelligence workflow and an OpenAI Actions secret configured. Secret values are never returned.",
+    inputSchema: { repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/) }
+  }, async ({ repository }) => {
+    const octokit = await getInstallationOctokit(user.installationId);
+    const [secrets, workflow] = await Promise.all([
+      octokit.rest.actions.listRepoSecrets({ owner: repository.split("/")[0]!, repo: repository.split("/")[1]! }),
+      octokit.rest.repos.getContent({
+        owner: repository.split("/")[0]!, repo: repository.split("/")[1]!,
+        path: ".github/workflows/project-intelligence-correction.yml"
+      }).catch(() => null)
+    ]);
+    const configured = secrets.data.secrets.some(secret => secret.name === "OPENAI_API_KEY");
+    return { content: [{ type: "text", text: JSON.stringify({
+      repository, githubSecretConfigured: configured,
+      workflowInstalled: workflow !== null,
+      ready: configured && workflow !== null
+    }) }] };
+  });
+
+  return server;
+}
+
+const app = express();
+app.disable("x-powered-by");
+app.use((request, response, next) => {
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader("Referrer-Policy", "no-referrer");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("Content-Security-Policy", "default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+  next();
+});
+
+app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
+
+app.get("/setup/openai-key", async (request, response) => {
+  try {
+    const token = String(request.query.token ?? "");
+    const claims = await verifySetupToken(token);
+    const consumed = await redis.get(`setup-used:${claims.jti}`);
+    if (consumed) {
+      response.status(410).send("This setup link has already been used. Request a new link in ChatGPT.");
+      return;
+    }
+    response.type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Intelligence setup</title><body style="font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px"><h1>Connect your OpenAI API key</h1><p>Repository: <strong>${htmlEscape(claims.repository)}</strong></p><p>Your key is sent directly to GitHub as an encrypted Actions secret. Project Intelligence does not retain the key. API usage is billed to your OpenAI Platform account, separately from ChatGPT.</p><form method="post" action="/setup/openai-key"><input type="hidden" name="token" value="${htmlEscape(token)}"><label for="apiKey">OpenAI API key</label><br><input id="apiKey" name="apiKey" type="password" autocomplete="off" required minlength="20" maxlength="512" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><label for="solutionPath">Solution file (.sln)</label><br><input id="solutionPath" name="solutionPath" type="text" required placeholder="YourGame.sln" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px"><button type="submit" style="padding:12px 18px">Save encrypted secret and install workflow</button></form><p><small>Setup link expires in 10 minutes and can be used once. Do not share it.</small></p></body></html>`);
+  } catch {
+    response.status(400).send("This setup link is invalid or expired. Request a new link in ChatGPT.");
+  }
+});
+
+app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maximumBodyBytes }), async (request, response) => {
+  const token = String(request.body?.token ?? "");
+  const apiKey = String(request.body?.apiKey ?? "");
+  const solutionPath = String(request.body?.solutionPath ?? "");
+  try {
+    const claims = await verifySetupToken(token);
+    validateOpenAiApiKey(apiKey);
+    if (!solutionPath.endsWith(".sln") || solutionPath.startsWith("/") ||
+        solutionPath.split("/").some(part => part === ".." || part === "." || part === "")) {
+      throw new Error("Provide a valid repository-relative .sln path.");
+    }
+    const wasUsed = await redis.set(`setup-used:${claims.jti}`, "1", "EX", 600, "NX");
+    if (wasUsed !== "OK") {
+      response.status(410).send("This setup link has already been used. Request a new link in ChatGPT.");
+      return;
+    }
+
+    const octokit = await getInstallationOctokit(claims.installationId);
+    const [owner, repoName] = claims.repository.split("/");
+    const { data: repo } = await octokit.rest.repos.get({ owner: owner!, repo: repoName! });
+    if (repo.default_branch !== claims.defaultBranch) throw new Error("The repository default branch changed. Start setup again.");
+    await octokit.rest.repos.getContent({ owner: owner!, repo: repoName!, path: solutionPath, ref: claims.defaultBranch });
+
+    const { data: publicKey } = await octokit.rest.actions.getRepoPublicKey({ owner: owner!, repo: repoName! });
+    const encryptedValue = await encryptForGitHub(publicKey.key, apiKey);
+    await octokit.rest.actions.createOrUpdateRepoSecret({
+      owner: owner!, repo: repoName!, secret_name: "OPENAI_API_KEY",
+      encrypted_value: encryptedValue, key_id: publicKey.key_id
+    });
+
+    const workflow = `name: Project Intelligence correction\n\non:\n  workflow_dispatch:\n    inputs:\n      task:\n        description: "Describe the correction to perform"\n        required: true\n        type: string\n\npermissions:\n  contents: read\n\njobs:\n  correction:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: ${workerRepository}/.github/workflows/hosted-correction-reusable.yml@${workerCommit}\n    with:\n      task: ${"${{ inputs.task }}"}\n      base_branch: ${claims.defaultBranch}\n      solution_path: ${solutionPath}\n      worker_ref: ${workerCommit}\n    secrets:\n      OPENAI_API_KEY: ${"${{ secrets.OPENAI_API_KEY }}"}\n`;
+    const workflowPath = ".github/workflows/project-intelligence-correction.yml";
+    let existingSha: string | undefined;
+    try {
+      const existing = await octokit.rest.repos.getContent({ owner: owner!, repo: repoName!, path: workflowPath, ref: claims.defaultBranch });
+      if (!Array.isArray(existing.data) && existing.data.type === "file") existingSha = existing.data.sha;
+    } catch { /* new workflow */ }
+    await octokit.rest.repos.createOrUpdateFileContents({
+      owner: owner!, repo: repoName!, path: workflowPath,
+      message: "chore: configure Project Intelligence hosted correction",
+      content: Buffer.from(workflow, "utf8").toString("base64"),
+      branch: claims.defaultBranch,
+      ...(existingSha ? { sha: existingSha } : {})
+    });
+
+    // Remove the plaintext reference as soon as the GitHub API calls finish.
+    request.body.apiKey = "";
+    response.type("html").send("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Setup complete</title><body style=\"font:16px system-ui;max-width:640px;margin:48px auto;padding:0 20px\"><h1>Project Intelligence is configured</h1><p>The OpenAI API key was encrypted and saved as the repository Actions secret OPENAI_API_KEY. The workflow was installed. The key was not stored by Project Intelligence.</p><p>Return to ChatGPT and ask Project Intelligence to check your project setup.</p></body></html>");
+  } catch (error) {
+    request.body.apiKey = "";
+    const message = error instanceof Error ? error.message : "Setup failed.";
+    response.status(400).type("text").send(message);
+  }
+});
+
+app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const server = createMcpServer(userOf(request));
+  response.on("close", () => { void transport.close(); void server.close(); });
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(request, response, request.body);
+  } catch {
+    if (!response.headersSent) response.status(500).json({ error: "MCP request failed." });
+  }
+});
+
+app.get("/mcp", (_request, response) => response.status(405).send("MCP GET is not enabled."));
+app.delete("/mcp", (_request, response) => response.status(405).send("MCP sessions are stateless."));
+
+const port = Number(process.env.PORT ?? 3000);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be a valid TCP port.");
+app.listen(port, "0.0.0.0", () => process.stdout.write(`Project Intelligence ChatGPT MCP app listening on port ${port}\n`));
+
+process.on("SIGTERM", async () => {
+  await redis.quit();
+  process.exit(0);
+});
