@@ -139,7 +139,9 @@ public sealed class GitHubRepositoryClient
     public async Task<IReadOnlyList<string>> ListRepositoryPathsAsync(
         string repository, string branch, CancellationToken ct)
     {
-        var head = await GetBranchHeadAsync(repository, branch, ct);
+        var head = branch.Length == 40 && branch.All(Uri.IsHexDigit)
+            ? branch
+            : await GetBranchHeadAsync(repository, branch, ct);
         using var commitResponse = await _http.GetAsync(
             $"repos/{ValidateRepository(repository)}/git/commits/{Uri.EscapeDataString(head)}", ct);
         await EnsureSuccess(commitResponse, ct);
