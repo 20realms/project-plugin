@@ -29,7 +29,7 @@ The repository includes the resource server, not a production authorization serv
 
 Create a GitHub App for Project Intelligence and configure:
 
-- Repository permissions: Metadata read, Contents read/write, Actions read/write, Pull requests read/write.
+- Repository permissions: Metadata read, Contents read/write, Workflows write, Secrets read/write, Actions read/write, and Pull requests read/write.
 - Subscribe to installation created/deleted events if you later add installation lifecycle synchronization.
 - Enable installation on selected repositories, not all repositories by default.
 - Set the app setup URL to the secure onboarding page operated by your authorization service.
