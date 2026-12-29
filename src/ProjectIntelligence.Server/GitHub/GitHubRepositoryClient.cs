@@ -93,9 +93,14 @@ public sealed class GitHubRepositoryClient
         var url = $"repos/{ValidateRepository(repository)}/zipball/{Uri.EscapeDataString(branch)}";
         using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         await EnsureSuccess(response, ct);
+        const long maximumArchiveBytes = 100L * 1024 * 1024;
+        if (response.Content.Headers.ContentLength is > maximumArchiveBytes)
+            throw new InvalidOperationException("GitHub source archive exceeds the 100 MB download limit.");
         await using var source = await response.Content.ReadAsStreamAsync(ct);
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await source.CopyToAsync(destination, ct);
+        if (destination.Length > maximumArchiveBytes)
+            throw new InvalidOperationException("GitHub source archive exceeded the 100 MB download limit.");
     }
 
     public async Task<bool> HasOpenPullRequestAsync(string repository, string branch, CancellationToken ct)
