@@ -134,6 +134,34 @@ public sealed class GitHubRepositoryClient
     }
 
 
+
+    public async Task<IReadOnlyList<(string Path, string Status)>> CompareChangedFilesAsync(
+        string repository, string baseBranch, string headBranch, CancellationToken ct)
+    {
+        var route = $"repos/{ValidateRepository(repository)}/compare/{Uri.EscapeDataString(baseBranch)}...{Uri.EscapeDataString(headBranch)}";
+        using var response = await _http.GetAsync(route, ct);
+        await EnsureSuccess(response, ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (!document.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("GitHub compare response did not include a file list.");
+        if (files.GetArrayLength() >= 300)
+            throw new InvalidOperationException("GitHub compare reached its 300-file response limit. Split the correction into a smaller test branch.");
+        return files.EnumerateArray().Select(file =>
+            (file.GetProperty("filename").GetString() ?? "",
+             file.TryGetProperty("status", out var status) ? status.GetString() ?? "modified" : "modified")).ToArray();
+    }
+
+    public async Task DeleteFileAsync(
+        string repository, string branch, string path, string expectedSha, string message, CancellationToken ct)
+    {
+        using var response = await _http.SendAsync(new HttpRequestMessage(HttpMethod.Delete,
+            $"repos/{ValidateRepository(repository)}/contents/{EscapePath(path)}")
+        {
+            Content = JsonContent.Create(new { message, sha = expectedSha, branch }, options: JsonOptions)
+        }, ct);
+        await EnsureSuccess(response, ct);
+    }
+
     public async Task<string> CreatePullRequestAsync(
         string repository, string head, string baseBranch, string title, string body, CancellationToken ct)
     {
