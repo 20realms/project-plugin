@@ -34,9 +34,10 @@ public sealed class DisposableBuildWorkspace
         var productRoot = Path.Combine(tempRoot, ProductDirectoryName);
         var sessionsRoot = Path.Combine(productRoot, SessionsDirectoryName);
 
-        Directory.CreateDirectory(sessionsRoot);
         EnsureDirectoryIsNotReparsePoint(tempRoot);
+        Directory.CreateDirectory(productRoot);
         EnsureDirectoryIsNotReparsePoint(productRoot);
+        Directory.CreateDirectory(sessionsRoot);
         EnsureDirectoryIsNotReparsePoint(sessionsRoot);
 
         var sessionId = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
@@ -52,7 +53,8 @@ public sealed class DisposableBuildWorkspace
         }
         catch
         {
-            if (Directory.Exists(sessionPath))
+            // Never traverse a directory that may have been replaced with a link.
+            if (Directory.Exists(sessionPath) && !IsReparsePoint(sessionPath))
             {
                 DeleteTreeWithoutFollowingLinks(sessionPath);
             }
@@ -83,8 +85,8 @@ public sealed class DisposableBuildWorkspace
                 return true;
             }
 
-            EnsureDirectoryIsNotReparsePoint(Path.GetTempPath());
-            EnsureDirectoryIsNotReparsePoint(Path.Combine(Path.GetTempPath(), ProductDirectoryName));
+            EnsureDirectoryIsNotReparsePoint(Path.GetFullPath(Path.GetTempPath()));
+            EnsureDirectoryIsNotReparsePoint(Path.Combine(Path.GetFullPath(Path.GetTempPath()), ProductDirectoryName));
             EnsureDirectoryIsNotReparsePoint(canonicalRoot);
             EnsureDirectoryIsNotReparsePoint(canonicalSession);
 
@@ -131,6 +133,12 @@ public sealed class DisposableBuildWorkspace
 
     private static void DeleteTreeWithoutFollowingLinks(string directoryPath)
     {
+        // Re-check at every recursion boundary before enumerating a directory.
+        if (IsReparsePoint(directoryPath))
+        {
+            throw new UnauthorizedAccessException("Refusing to traverse a symbolic link during build cleanup.");
+        }
+
         foreach (var entry in Directory.EnumerateFileSystemEntries(directoryPath))
         {
             var attributes = File.GetAttributes(entry);
@@ -144,14 +152,11 @@ public sealed class DisposableBuildWorkspace
             else if (isDirectory)
             {
                 Directory.Delete(entry, recursive: false);
-                continue;
             }
             else
             {
                 File.Delete(entry);
-                continue;
             }
-
         }
 
         Directory.Delete(directoryPath, recursive: false);
