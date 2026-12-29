@@ -4,7 +4,7 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectIntelligence.Server", "src\ProjectIntelligence.Server\ProjectIntelligence.Server.csproj", "{E0B05E19-4DA5-4B37-A83B-0B4D59B0D3F1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectIntelligence.Tests", "tests\\ProjectIntelligence.Tests\\ProjectIntelligence.Tests.csproj", "{A10B3AC7-9A4B-4CB9-9A3B-C66A14B5F5B8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectIntelligence.Tests", "tests\ProjectIntelligence.Tests\ProjectIntelligence.Tests.csproj", "{A10B3AC7-9A4B-4CB9-9A3B-C66A14B5F5B8}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
