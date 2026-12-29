@@ -135,6 +135,23 @@ public sealed class GitHubRepositoryClient
 
 
 
+
+    public async Task<IReadOnlyList<string>> ListRepositoryPathsAsync(
+        string repository, string branch, CancellationToken ct)
+    {
+        var head = await GetBranchHeadAsync(repository, branch, ct);
+        using var response = await _http.GetAsync(
+            $"repos/{ValidateRepository(repository)}/git/trees/{Uri.EscapeDataString(head)}?recursive=1", ct);
+        await EnsureSuccess(response, ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (document.RootElement.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
+            throw new InvalidOperationException("Repository tree is truncated; dependency analysis cannot guarantee a complete project graph.");
+        return document.RootElement.GetProperty("tree").EnumerateArray()
+            .Where(entry => entry.GetProperty("type").GetString() == "blob")
+            .Select(entry => entry.GetProperty("path").GetString() ?? "")
+            .Where(path => path.Length > 0).ToArray();
+    }
+
     public async Task<IReadOnlyList<(string Path, string Status)>> CompareChangedFilesAsync(
         string repository, string baseBranch, string headBranch, CancellationToken ct)
     {
