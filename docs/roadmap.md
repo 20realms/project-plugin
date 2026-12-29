@@ -40,8 +40,13 @@
 - [x] Clean-base promotion using explicitly selected complete files
 - [x] Independent CI verification of the reconstructed promotion branch
 - [x] Draft pull request creation only after successful clean-branch verification
-- [ ] Automatic dependency graph discovery and dependency-ordered correction planning
-- [ ] Hunk-level change extraction to remove unrelated edits within selected files
+- [x] Hunk-level change extraction with deterministic hunk IDs and exact-context application
+- [x] Clean-branch reconstruction using only explicitly selected hunks
+- [x] Transitive MSBuild ProjectReference dependency discovery
+- [x] Changed shared build configuration candidate detection
+- [ ] C# symbol/namespace dependency analysis and dependency-ordered correction planning
+- [ ] Godot, JavaScript, and other non-MSBuild dependency graph adapters
+- [ ] Hunk-level rename/copy handling
 - [ ] Persistent correction outcome/audit history outside the tested branch head
 - [ ] Automated regression test generation and before/after test comparison
 
