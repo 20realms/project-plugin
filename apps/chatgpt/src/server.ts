@@ -300,6 +300,9 @@ function createMcpServer(user: UserContext): McpServer {
 }
 const app = express();
 app.disable("x-powered-by");
+const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+if (!Number.isSafeInteger(trustProxyHops) || trustProxyHops < 0 || trustProxyHops > 5) throw new Error("TRUST_PROXY_HOPS must be an integer from 0 to 5.");
+app.set("trust proxy", trustProxyHops);
 const expectedHost = new URL(publicBaseUrl).host;
 app.use((request, response, next) => {
   if (request.get("host") !== expectedHost) {
