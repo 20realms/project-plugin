@@ -30,7 +30,7 @@ root.innerHTML = `
       <h3 style="margin:0 0 8px">Hosted correction</h3>
       <label for="task">Describe the change or problem to investigate</label>
       <textarea id="task" rows="3" maxlength="2000" style="box-sizing:border-box;display:block;width:100%;padding:10px;margin-top:6px"></textarea>
-      <button id="start" type="button" style="margin-top:10px" disabled>Start correction run</button>
+      <label style="display:block;margin-top:10px"><input id="approve" type="checkbox"> I approve using my OpenAI API credits and creating an isolated test branch and draft pull request.</label>\n      <button id="start" type="button" style="margin-top:10px" disabled>Start correction run</button>
       <p id="run-status" aria-live="polite"></p>
       <button id="runs" type="button">Refresh recent runs</button>
       <ul id="run-list"></ul>
@@ -43,7 +43,7 @@ const repoMeta = document.getElementById("repo-meta")!;
 const setupStatus = document.getElementById("setup-status")!;
 const setupAction = document.getElementById("setup-action")!;
 const taskInput = document.getElementById("task") as HTMLTextAreaElement;
-const startButton = document.getElementById("start") as HTMLButtonElement;
+const startButton = document.getElementById("start") as HTMLButtonElement;\nconst approvalCheckbox = document.getElementById("approve") as HTMLInputElement;\nlet setupReady = false;
 const runStatus = document.getElementById("run-status")!;
 const runList = document.getElementById("run-list")!;
 
@@ -101,10 +101,10 @@ async function refreshSetup(): Promise<void> {
       });
       setupAction.append(button);
     }
-    startButton.disabled = !ready;
+    setupReady = ready;\n    startButton.disabled = !setupReady || !approvalCheckbox.checked;
   } catch (error) {
     setupStatus.textContent = error instanceof Error ? error.message : "Unable to check setup.";
-    startButton.disabled = true;
+    setupReady = false;\n    startButton.disabled = true;
   }
 }
 
@@ -166,12 +166,12 @@ async function refreshSelected(): Promise<void> {
 
 repositorySelect.addEventListener("change", () => void refreshSelected());
 document.getElementById("refresh")!.addEventListener("click", () => void refreshRepositories());
-document.getElementById("runs")!.addEventListener("click", () => void refreshRuns());
+document.getElementById("runs")!.addEventListener("click", () => void refreshRuns());\napprovalCheckbox.addEventListener("change", () => { startButton.disabled = !setupReady || !approvalCheckbox.checked; });
 
 startButton.addEventListener("click", async () => {
   const repository = selectedRepository();
   const task = taskInput.value.trim();
-  if (!repository || task.length < 10) {
+  if (!repository || task.length < 10 || !approvalCheckbox.checked) {
     runStatus.textContent = "Choose a repository and enter a task of at least 10 characters.";
     return;
   }
