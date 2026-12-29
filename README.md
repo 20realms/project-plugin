@@ -6,59 +6,70 @@ The product is designed to grow into a provider-neutral platform with integratio
 
 ## Current status
 
-**Early development — v0.2 GitHub-backed safe editing foundation**
+**Early development — GitHub-backed safe editing and bounded correction workflow**
 
 The first implementation is a local C#/.NET MCP server using the official Model Context Protocol C# SDK.
 
 ### Available tools
 
-- `list_projects` — discover explicitly allowlisted project roots.
-- `list_files` — inspect a project directory.
-- `read_file` — read bounded UTF-8 text files.
-- `search_text` — search source and documentation files.
-- `create_test_branch` — create a uniquely named isolated GitHub test branch.
+- `list_projects`, `list_files`, `read_file`, `search_text` — inspect explicitly allowlisted local workspaces.
+- `create_test_branch` — create an isolated, marker-verified GitHub test branch.
 - `read_repository_file` — read source directly from a GitHub branch.
-- `stage_file_edit` / `apply_staged_edit` — preview and approval-gate source changes.
-- `delete_test_branch` — delete only marker-verified Project Intelligence test branches.
+- `stage_file_edit` / `apply_staged_edit` — preview and approval-gate individual source changes.
 - `run_branch_tests` — wait for GitHub Actions to build and test a managed branch on an isolated runner.
+- `run_correction_iteration` — apply one approved batch of AI-proposed fixes, run CI, and return structured diagnostics. A branch is limited to three iterations.
+- `promote_verified_correction` — reconstruct a clean branch from a selected base using only explicitly selected complete files, independently test it, and open a draft pull request only after it passes.
+- `delete_test_branch` — delete only marker-verified Project Intelligence test branches without open pull requests.
 - `analyze_build_output` — convert compiler output into structured diagnostics.
 - `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
 
-Local workspace inspection remains read-only. Source changes are made through the GitHub API on managed test branches, using a stage-preview-approve workflow. The plugin does not invoke the local Git executable.
+The correction loop is agent-orchestrated: the AI interprets diagnostics and proposes the next patch; the MCP server applies bounded approved batches and verifies them. The server does not call an LLM or invent source patches itself.
+
+## Correction and promotion workflow
+
+1. Create an isolated test branch from `dev` or another chosen base.
+2. Inspect diagnostics and prepare a proposed set of complete-file edits.
+3. Apply each correction batch only with explicit approval. The branch allows at most three correction iterations.
+4. If tests pass, record the exact tested source head SHA.
+5. Select only the correction files and all required dependency files.
+6. Project Intelligence creates a new test branch from the clean target base and copies only those selected files.
+7. The clean branch runs the full CI workflow again. A draft pull request is created only if that independent test passes.
+8. A human reviews and merges the draft PR. Project Intelligence never automatically merges into `dev` or `main`.
+
+**Important limitation:** promotion copies complete files, not individual diff hunks. If a selected file also contains unrelated experimental edits, those edits will be copied too. Review selected files carefully; future work will add hunk-level extraction and dependency analysis.
 
 ## Requirements
 
 - .NET 10 SDK
-- A GitHub fine-grained token with repository Contents read/write, Actions read, and Pull requests read permissions
+- A GitHub fine-grained token scoped to the target repository with:
+  - Contents: Read and write
+  - Actions: Read
+  - Pull requests: Read and write
 - An MCP-compatible host
 
 ## Configure a workspace
 
-Set `PROJECT_INTELLIGENCE_ROOTS` to the absolute directories the assistant is allowed to inspect.
+Set `PROJECT_INTELLIGENCE_ROOTS` to the absolute project directories the assistant is allowed to inspect.
 
 Windows PowerShell:
 
 ```powershell
-$env:PROJECT_INTELLIGENCE_ROOTS = "C:\\Dev\\Part-Time-Gods;C:\\Dev\\MyOtherProject"
+$env:PROJECT_INTELLIGENCE_ROOTS = "C:\\Dev\\Part-Time-Gods;C:\\Dev\\MyOtherGame"
 dotnet run --project .\\src\\ProjectIntelligence.Server
 ```
 
 Linux/macOS shells:
 
 ```bash
-export PROJECT_INTELLIGENCE_ROOTS="$HOME/dev/Part-Time-Gods:$HOME/dev/MyOtherProject"
+export PROJECT_INTELLIGENCE_ROOTS="$HOME/dev/Part-Time-Gods:$HOME/dev/MyOtherGame"
 dotnet run --project ./src/ProjectIntelligence.Server
 ```
 
-Restart the server after changing the environment variable. The server only exposes the exact configured project roots; it does not scan the rest of the computer.
-
-For GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` with a fine-grained token limited to the target repository with Contents read/write, Actions read, and Pull requests read permissions. Do not commit this token to the repository. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server. The token also needs Actions read permission so Project Intelligence can inspect workflow results and logs.
+For GitHub-backed editing, configure `PROJECT_INTELLIGENCE_GITHUB_TOKEN` in the MCP server's environment or a secret manager. Do not commit the token. The connected GitHub account in ChatGPT does not automatically share its credentials with a separately running MCP server.
 
 ## Transports
 
 ### Local stdio
-
-The default mode uses MCP stdio for local MCP hosts that can launch a process:
 
 ```bash
 dotnet run --project ./src/ProjectIntelligence.Server
@@ -66,61 +77,32 @@ dotnet run --project ./src/ProjectIntelligence.Server
 
 ### HTTP for ChatGPT-compatible connections
 
-ChatGPT connects to remote MCP servers, not directly to a bare localhost process. Project Intelligence therefore includes an HTTP MCP mode that binds only to loopback and requires a bearer token. Use an approved Secure MCP Tunnel to connect it without publishing the local port to the internet.
-
-Windows PowerShell:
+HTTP mode binds only to loopback and requires `PROJECT_INTELLIGENCE_HTTP_TOKEN`. Use an approved Secure MCP Tunnel; never expose the local listener directly to the public internet.
 
 ```powershell
-$env:PROJECT_INTELLIGENCE_HTTP_TOKEN = "<generate-a-long-random-secret>"
+$env:PROJECT_INTELLIGENCE_HTTP_TOKEN = "<long-random-secret>"
 $env:PROJECT_INTELLIGENCE_HTTP_PORT = "3001"
 dotnet run --project .\\src\\ProjectIntelligence.Server -- --http
 ```
 
-Linux/macOS shells:
+The MCP endpoint is `http://127.0.0.1:3001/mcp` by default. Custom MCP server connection availability depends on ChatGPT plan, workspace policy, and supported client surface.
 
-```bash
-export PROJECT_INTELLIGENCE_HTTP_TOKEN="<generate-a-long-random-secret>"
-export PROJECT_INTELLIGENCE_HTTP_PORT="3001"
-dotnet run --project ./src/ProjectIntelligence.Server -- --http
-```
-
-The MCP endpoint is `http://127.0.0.1:3001/mcp` by default. Configure the ChatGPT connection to use the secure tunnel and bearer-token authentication. Never expose this listener directly to the public internet.
-
-Custom MCP server connections in ChatGPT are currently available on supported Business and Enterprise/Edu workspaces on ChatGPT web; account and workspace permissions apply. See [OpenAI's connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
-
-## Run the built-in test suite
-
-The MCP tool `run_self_tests` runs a fixed `dotnet test ProjectIntelligence.sln` command. It does not accept arbitrary commands or project paths. Build artifacts, intermediate files, NuGet packages, CLI state, and test results are directed into one unique session directory under the operating system temporary directory. The session directory is deleted after the process exits, including failed tests and timeouts, only after its ownership marker and path are verified.
-
-For manual development, use an external temporary artifacts directory:
-
-```bash
-dotnet test ProjectIntelligence.sln --configuration Release --artifacts-path ./temp-build-artifacts
-```
-
-The built-in MCP tool uses a stronger per-run isolated directory and automatically cleans it up.
-
-## Architecture and roadmap
+## Documentation
 
 - [Architecture and security boundaries](docs/architecture.md)
 - [Product roadmap](docs/roadmap.md)
 - [Agent/developer instructions](AGENTS.md)
 
-## Security
+## Security principles
 
-Project Intelligence starts with least-privilege defaults:
-
-- Explicit project-root allowlist.
-- Project-relative paths only.
-- Symbolic links and reparse points are not followed.
-- Common build and dependency folders are excluded from recursive search.
-- Text reads are limited to 1 MB per file.
-- Git integration is read-only.
-- No project-file writes, deletes, arbitrary shell execution, package installation, commits, or pushes in v0.1.
-- The only automatic deletion is the exact temporary build-session directory created by the build subsystem, after marker, path, and reparse-point checks.
-- HTTP mode binds to loopback, requires a bearer token, and validates the Host header.
-
-Do not add private keys, passwords, tokens, or other secrets to project files exposed to an AI assistant.
+- Explicit local project-root allowlist.
+- No arbitrary shell execution or local Git invocation.
+- Source edits restricted to marker-verified test branches, allowlisted file types, explicit approval, and blob-SHA concurrency checks.
+- Correction iterations are bounded.
+- Promotion reconstructs from a clean base and re-tests before opening a draft PR.
+- No automatic merge to `dev` or `main`.
+- CI uses isolated GitHub-hosted runners and removes its dedicated temporary workspace after each run.
+- HTTP mode is loopback-only and bearer-token protected.
 
 ## License
 
