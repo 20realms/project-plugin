@@ -10,8 +10,8 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 - [x] Add read-only repository discovery through a user-scoped GitHub App installation.
 - [x] Add MCP tools for repository listing, secure key setup, and setup status.
 - [x] Validate bearer tokens against a configured OAuth issuer/JWKS.
-- [ ] Complete an end-to-end ChatGPT Developer Mode connection after production OAuth and HTTPS are configured.
-- [ ] Add Apps SDK widgets for repository selection, setup progress, and correction job status.
+- [x] Add an Apps SDK dashboard widget for repository selection, setup progress, correction requests, and run status.
+- [ ] Complete an end-to-end ChatGPT Developer Mode connection after production HTTPS and GitHub App credentials are configured.
 
 ### 2. GitHub connection and repository management
 
@@ -63,14 +63,14 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 ### 7. Additional Git providers
 
 - [x] Keep the app's product language and project model provider-neutral.
-- [ ] Define a provider adapter contract and capability model.
+- [x] Define a provider adapter contract and capability model.
 - [ ] Add GitLab adapter.
 - [ ] Add Azure DevOps adapter.
 - [ ] Add Bitbucket adapter.
 
 ## OAuth and GitHub App security
 
-The MCP service is a resource server. It verifies an OAuth access token using the configured issuer and JWKS. The authorization server must implement the MCP OAuth 2.1 contract, including protected-resource metadata, authorization-server discovery, PKCE S256, and resource parameter handling. It must verify the user's GitHub App installation and include a trusted numeric `github_installation_id` claim. The MCP service never accepts an installation ID supplied as a tool argument.
+The service implements the OAuth authorization server and MCP resource server. It publishes protected-resource metadata, authorization-server metadata, and JWKS; validates ChatGPT CIMD client metadata and redirect URIs; uses authorization-code flow with PKCE S256; binds codes and tokens to the MCP resource; rotates refresh tokens; and issues signed access tokens only after verifying the GitHub App installation. The resource server never accepts an installation ID supplied as a tool argument.
 
 GitHub App permissions should be limited to repository metadata read, contents read/write, workflows write, secrets read/write, Actions read/write, and pull requests read/write. Installations should be limited to selected repositories. A per-user installation access token is minted for each request; a global PAT is not used.
 
