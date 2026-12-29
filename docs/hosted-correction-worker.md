@@ -42,7 +42,6 @@ jobs:
       base_branch: main
       solution_path: YourSolution.sln
       worker_ref: dev
-      worker_ref: dev
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 ```
