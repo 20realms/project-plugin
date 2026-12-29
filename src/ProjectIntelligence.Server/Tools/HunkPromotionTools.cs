@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -342,9 +340,9 @@ public static class HunkPromotionTools
     private static void ValidatePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.StartsWith('/') || path.Contains('\\') ||
-            path.Split('/').Any(x => x is "" or "." or "..") ||
-            path.StartsWith(".github/", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith(".project-intelligence/", StringComparison.OrdinalIgnoreCase) ||
+            path.Split('/').Any(x => x is "" or "." or ".." ||
+                x.Equals(".github", StringComparison.OrdinalIgnoreCase) ||
+                x.Equals(".project-intelligence", StringComparison.OrdinalIgnoreCase)) ||
             !Extensions.Contains(Path.GetExtension(path)))
             throw new UnauthorizedAccessException($"Promotion path is not permitted: {path}");
     }
