@@ -73,7 +73,7 @@ function authMiddleware() {
       const header = request.header("authorization") ?? "";
       const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(header);
       if (!match) {
-        response.setHeader("WWW-Authenticate", 'Bearer realm="Project Intelligence"');
+        response.setHeader("WWW-Authenticate", `Bearer resource_metadata="${publicBaseUrl}/.well-known/oauth-protected-resource", scope="projects:read projects:write"`);
         response.status(401).json({ error: "Authentication required." });
         return;
       }
@@ -191,6 +191,15 @@ app.use((request, response, next) => {
 
 app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
 
+app.get("/.well-known/oauth-protected-resource", (_request, response) => {
+  response.json({
+    resource: `${publicBaseUrl}/mcp`,
+    authorization_servers: [required("AUTH_ISSUER")],
+    scopes_supported: ["projects:read", "projects:write"],
+    resource_documentation: `${publicBaseUrl}/docs`
+  });
+});
+
 app.get("/setup/openai-key", async (request, response) => {
   try {
     const token = String(request.query.token ?? "");
@@ -213,7 +222,7 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
   try {
     const claims = await verifySetupToken(token);
     validateOpenAiApiKey(apiKey);
-    if (!solutionPath.endsWith(".sln") || solutionPath.startsWith("/") ||
+    if (!/^[A-Za-z0-9._/-]+\.sln$/.test(solutionPath) || solutionPath.startsWith("/") ||
         solutionPath.split("/").some(part => part === ".." || part === "." || part === "")) {
       throw new Error("Provide a valid repository-relative .sln path.");
     }
@@ -236,7 +245,7 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
       encrypted_value: encryptedValue, key_id: publicKey.key_id
     });
 
-    const workflow = `name: Project Intelligence correction\n\non:\n  workflow_dispatch:\n    inputs:\n      task:\n        description: "Describe the correction to perform"\n        required: true\n        type: string\n\npermissions:\n  contents: read\n\njobs:\n  correction:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: ${workerRepository}/.github/workflows/hosted-correction-reusable.yml@${workerCommit}\n    with:\n      task: ${"${{ inputs.task }}"}\n      base_branch: ${claims.defaultBranch}\n      solution_path: ${solutionPath}\n      worker_ref: ${workerCommit}\n    secrets:\n      OPENAI_API_KEY: ${"${{ secrets.OPENAI_API_KEY }}"}\n`;
+    const workflow = `name: Project Intelligence correction\n\non:\n  workflow_dispatch:\n    inputs:\n      task:\n        description: "Describe the correction to perform"\n        required: true\n        type: string\n\npermissions:\n  contents: read\n\njobs:\n  correction:\n    permissions:\n      contents: write\n      pull-requests: write\n    uses: ${workerRepository}/.github/workflows/hosted-correction-reusable.yml@${workerCommit}\n    with:\n      task: ${"${{ inputs.task }}"}\n      base_branch: "${claims.defaultBranch}"\n      solution_path: "${solutionPath}"\n      worker_ref: ${workerCommit}\n    secrets:\n      OPENAI_API_KEY: ${"${{ secrets.OPENAI_API_KEY }}"}\n`;
     const workflowPath = ".github/workflows/project-intelligence-correction.yml";
     const setupBranch = `project-intelligence/setup-${claims.jti.slice(0, 8)}`;
     const { data: baseRef } = await octokit.rest.git.getRef({
