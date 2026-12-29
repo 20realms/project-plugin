@@ -35,6 +35,7 @@ const setupSecret = new TextEncoder().encode(required("SETUP_LINK_SIGNING_SECRET
 if (setupSecret.length < 32) throw new Error("SETUP_LINK_SIGNING_SECRET must be at least 32 bytes.");
 const authIssuer = required("AUTH_ISSUER").replace(/\/$/, "");
 const authAudience = process.env.AUTH_AUDIENCE ?? publicBaseUrl + "/mcp";
+if (authIssuer !== publicBaseUrl || authAudience !== publicBaseUrl + "/mcp") throw new Error("AUTH_ISSUER must equal PUBLIC_BASE_URL and AUTH_AUDIENCE must equal PUBLIC_BASE_URL/mcp.");
 const authSigningKid = required("AUTH_SIGNING_KID");
 const authPrivateKey = await importPKCS8(required("AUTH_SIGNING_PRIVATE_KEY").replace(/\\n/g, "\n"), "RS256");
 const authPublicKey = await importSPKI(required("AUTH_SIGNING_PUBLIC_KEY").replace(/\\n/g, "\n"), "RS256");
@@ -307,7 +308,7 @@ app.get("/oauth2/authorize", async (request, response) => {
     const scope = String(request.query.scope ?? "projects:read projects:write offline_access");
     const clientUrl = new URL(clientId);
     if (clientUrl.protocol !== "https:" || clientUrl.hostname !== "chatgpt.com" ||
-        !/^\\/oauth\\/(?:[A-Za-z0-9_-]+\\/)?client\\.json$/.test(clientUrl.pathname)) {
+        !/^\/oauth\/(?:[A-Za-z0-9_-]+\/)?client\.json$/.test(clientUrl.pathname)) {
       throw new Error("Unsupported OAuth client metadata URL.");
     }
     if (responseType !== "code" || challengeMethod !== "S256" ||
@@ -315,7 +316,7 @@ app.get("/oauth2/authorize", async (request, response) => {
         !state || state.length > 512 || resource !== publicBaseUrl + "/mcp") {
       throw new Error("Invalid OAuth authorization request.");
     }
-    const requestedScopes = scope.split(/\\s+/).filter(Boolean);
+    const requestedScopes = scope.split(/\s+/).filter(Boolean);
     const supportedScopes = new Set(["projects:read", "projects:write", "offline_access"]);
     if (!requestedScopes.includes("projects:read") || !requestedScopes.includes("projects:write") ||
         requestedScopes.some(value => !supportedScopes.has(value))) {
@@ -424,7 +425,7 @@ app.post("/oauth2/token", express.urlencoded({ extended: false, limit: "16kb" })
       .setExpirationTime("15m")
       .sign(authPrivateKey);
     let refreshToken: string | undefined;
-    if (scope.split(/\\s+/).includes("offline_access")) {
+    if (scope.split(/\s+/).includes("offline_access")) {
       refreshToken = crypto.randomBytes(32).toString("base64url");
       const refreshKey = crypto.createHash("sha256").update(refreshToken).digest("hex");
       await redis.set("oauth-refresh:" + refreshKey, JSON.stringify({
