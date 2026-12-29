@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
 using ModelContextProtocol.Server;
+using ProjectIntelligence.Server.DependencyAnalysis;
 using ProjectIntelligence.Server.GitHub;
 using ProjectIntelligence.Server.Promotion;
 
@@ -36,10 +37,22 @@ public static class HunkPromotionTools
         var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceHeadSha, cancellationToken);
         var allPaths = await client.ListRepositoryPathsAsync(repository, sourceHeadSha, cancellationToken);
         var projectGraph = await BuildProjectGraph(client, repository, sourceHeadSha, allPaths, cancellationToken);
-        var dependencyPaths = FindDependencyClosure(projectGraph, comparison.Files.Select(f => f.Path).ToArray());
-        var dependencyCandidatePaths = comparison.Files.Select(f => f.Path)
-            .Where(path => dependencyPaths.Contains(path) ||
-                SharedBuildFiles.Contains(Path.GetFileName(path)))
+        var changedPaths = comparison.Files.Select(f => f.Path).ToArray();
+        var dependencyPaths = FindDependencyClosure(projectGraph, changedPaths);
+        var csharpPaths = allPaths.Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (csharpPaths.Length > 500)
+            throw new InvalidOperationException("C# dependency analysis is limited to 500 source files per repository snapshot.");
+        var csharpSources = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var path in csharpPaths)
+        {
+            var (content, _) = await client.ReadFileAsync(repository, sourceHeadSha, path, cancellationToken);
+            csharpSources[path] = content;
+        }
+        var csharpAnalysis = CSharpDependencyAnalyzer.Analyze(
+            csharpSources, changedPaths.Where(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)));
+        var dependencyCandidatePaths = changedPaths
+            .Where(path => dependencyPaths.Contains(path) || SharedBuildFiles.Contains(Path.GetFileName(path)))
+            .Concat(csharpAnalysis.ChangedDependencyCandidates)
             .ToHashSet(StringComparer.Ordinal);
 
         var fileResults = new List<object>();
@@ -87,17 +100,21 @@ public static class HunkPromotionTools
             selectableHunkCount = allHunks.Count,
             files = fileResults,
             dependencyAnalysis = new {
-                projectSystem = "MSBuild project references and shared .NET build configuration",
+                projectSystem = "MSBuild project references, shared .NET build configuration, and conservative C# source references",
                 candidatePaths = dependencyCandidatePaths.OrderBy(x => x).ToArray(),
                 projectDependencyClosure = dependencyPaths.OrderBy(x => x).ToArray(),
+                csharpDependencyFirstOrder = csharpAnalysis.DependencyFirstOrder,
+                csharpEdges = csharpAnalysis.Edges,
+                csharpLimitations = csharpAnalysis.Limitations,
                 limitations = new[] {
                     "ProjectReference dependencies are discovered transitively from MSBuild project files.",
-                    "C# namespace and symbol-level dependencies are not inferred yet.",
+                    "C# matching is lexical and conservative; it can miss aliases, generated symbols, reflection, and semantic type resolution, or suggest false positives.",
+                    "Deleted C# files cannot contribute declarations to the source snapshot.",
                     "For non-.NET engines, dependency candidates are heuristic and require agent review.",
-                    "Only changed files produce selectable hunks; unchanged dependency files are not copied."
+                    "Only changed files produce selectable hunks; unchanged dependency files are shown for ordering context but are not copied."
                 }
             },
-            nextAction = "Review each hunk preview and dependency candidate. Select only correction-related hunk IDs, plus any required whole-file structural changes, then call promote_selected_hunks."
+            nextAction = "Review each hunk preview and dependency candidate. The C# dependency-first order is advisory. Select only correction-related hunk IDs, plus any required whole-file structural changes, then call promote_selected_hunks."
         }, Json);
     }
 
