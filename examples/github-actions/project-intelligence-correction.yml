@@ -1,0 +1,24 @@
+name: Project Intelligence correction
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Describe one bounded coding task or test failure"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  correction:
+    uses: 20realms/project-plugin/.github/workflows/hosted-correction-reusable.yml@dev
+    with:
+      task: ${{ inputs.task }}
+      base_branch: main
+      solution_path: YourSolution.sln
+    secrets:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # Optional:
+      # OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
