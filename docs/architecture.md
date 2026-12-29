@@ -7,6 +7,7 @@ Project Intelligence is designed as a provider-neutral development platform. The
 - **MCP server:** exposes project context tools to an MCP-compatible host.
 - **Workspace registry:** restricts access to directories explicitly listed in `PROJECT_INTELLIGENCE_ROOTS`.
 - **Workspace tools:** list projects, list directory entries, read text files, search source files, and inspect Git status.
+- **Build tools:** run the repository's own fixed .NET test suite inside a disposable build workspace.
 - **Future adapters:** Godot, Visual Studio, test runners, build systems, and additional IDEs.
 
 ## Transports
@@ -24,7 +25,9 @@ ChatGPT cannot connect directly to a bare local MCP process. A remote HTTPS endp
 - Build output and common dependency/cache directories are excluded from recursive search.
 - Text reads are limited to 1 MB per file and 50,000 characters per response.
 - Git integration runs only the fixed read-only command `git status --short --branch`.
-- Version 0.1 exposes no file-write, delete, arbitrary shell, package-install, commit, or push tool.
+- Version 0.1 exposes no project-file write, delete, arbitrary shell, package-install, commit, or push tool.
+- The build subsystem may delete only a uniquely named direct child of its dedicated temporary sessions directory, and only after verifying its ownership marker and checking that the target and its ancestors are not reparse points.
+- Build output, NuGet package cache, .NET CLI home, and test results are isolated inside that one session directory. Cleanup traverses without following symbolic links. If safe cleanup cannot be established, it refuses to delete.
 - HTTP mode is loopback-only and requires a bearer token.
 
 ## Configuration
