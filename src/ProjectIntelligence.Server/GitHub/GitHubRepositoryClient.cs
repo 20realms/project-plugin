@@ -88,6 +88,16 @@ public sealed class GitHubRepositoryClient
         return document.RootElement.GetProperty("commit").GetProperty("sha").GetString()!;
     }
 
+    public async Task DownloadBranchArchiveAsync(string repository, string branch, string destinationPath, CancellationToken ct)
+    {
+        var url = $"repos/{ValidateRepository(repository)}/zipball/{Uri.EscapeDataString(branch)}";
+        using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        await EnsureSuccess(response, ct);
+        await using var source = await response.Content.ReadAsStreamAsync(ct);
+        await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await source.CopyToAsync(destination, ct);
+    }
+
     public async Task<bool> HasOpenPullRequestAsync(string repository, string branch, CancellationToken ct)
     {
         var owner = repository.Split('/')[0];
