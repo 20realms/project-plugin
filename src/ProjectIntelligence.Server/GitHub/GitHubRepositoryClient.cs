@@ -133,6 +133,37 @@ public sealed class GitHubRepositoryClient
         return document.RootElement.GetArrayLength() > 0;
     }
 
+
+    public async Task<string> CreatePullRequestAsync(
+        string repository, string head, string baseBranch, string title, string body, CancellationToken ct)
+    {
+        using var response = await _http.PostAsJsonAsync(
+            $"repos/{ValidateRepository(repository)}/pulls",
+            new { title, head, @base = baseBranch, body, draft = true, maintainer_can_modify = false },
+            JsonOptions, ct);
+        await EnsureSuccess(response, ct);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        return document.RootElement.GetProperty("html_url").GetString()
+            ?? throw new InvalidOperationException("GitHub created a pull request without a URL.");
+    }
+
+    public async Task CopyFileFromBranchAsync(
+        string repository, string sourceBranch, string destinationBranch, string path, CancellationToken ct)
+    {
+        var (content, _) = await ReadFileAsync(repository, sourceBranch, path, ct);
+        try
+        {
+            var (_, destinationSha) = await ReadFileAsync(repository, destinationBranch, path, ct);
+            await WriteFileAsync(repository, destinationBranch, path, content, destinationSha,
+                $"fix: promote verified correction in {path}", ct);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            await CreateFileAsync(repository, destinationBranch, path, content,
+                $"fix: promote verified correction in {path}", ct);
+        }
+    }
+
     private static string ValidateRepository(string repository)
     {
         var parts = repository.Split('/');
