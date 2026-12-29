@@ -17,21 +17,30 @@
 
 ## v0.2 — Safe change workflow
 
-- [ ] Preview file edits as diffs
-- [ ] Stage proposed edits without applying them
-- [ ] Explicit user approval before applying staged changes
+- [x] Stage source edits and return before/after previews
+- [x] Stage proposed edits without applying them
+- [x] Explicit user approval before applying staged changes
 - [ ] Backups and operation audit log
-- [ ] Git checkpoint support
+- [x] GitHub commit checkpoints on isolated test branches
 
 ## v0.3 — Build and diagnostics
 
 - [x] Fixed self-build/test profile for Project Intelligence
 - [x] Capture compiler and test output
 - [x] Structured .NET compiler and analyzer diagnostics
-- [x] Branch-specific .NET build/test profile for managed test branches\n- [ ] Approved build/test profiles for allowlisted user projects
+- [x] Branch-specific .NET build/test profile for managed test branches
+- [ ] Approved build/test profiles for allowlisted user projects
 - [ ] Project-aware build configuration
 
-## v0.3.1 — Automated correction loop\n\n- [x] Diagnostic parsing for compiler and analyzer output\n- [x] GitHub source inspection and approval-gated edit staging\n- [ ] Multi-error correction planning with dependency ordering\n- [ ] Iterative repair/test loop with bounded attempts\n- [ ] Persistent audit trail for applied corrections\n\n## v0.4 — Engine and IDE adapters
+## v0.3.1 — Automated correction loop
+
+- [x] Diagnostic parsing for compiler and analyzer output
+- [x] GitHub source inspection and approval-gated edit staging
+- [ ] Multi-error correction planning with dependency ordering
+- [ ] Iterative repair/test loop with bounded attempts
+- [ ] Persistent audit trail for applied corrections
+
+## v0.4 — Engine and IDE adapters
 
 - [ ] Godot project and scene inspection
 - [ ] Godot debugger integration
