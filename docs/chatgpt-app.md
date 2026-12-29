@@ -28,7 +28,7 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 - [x] Use a short-lived signed setup link with one-time-use enforcement.
 - [x] Encrypt the key using GitHub's repository public key and libsodium sealed boxes.
 - [x] Store only the encrypted value in the user's repository Actions secret.
-- [x] Install the reusable worker workflow, pinned to an immutable commit.
+- [x] Propose the reusable worker workflow in a draft pull request, pinned to an immutable commit; the user reviews and merges it.
 - [x] Never store the plaintext key in Redis or a database.
 - [ ] Run an end-to-end GitHub App installation and secret-provisioning test with a dedicated test repository.
 - [ ] Add key rotation and remove-secret controls.
@@ -74,7 +74,7 @@ GitHub App permissions should be limited to repository metadata read, contents r
 
 ## Key setup security
 
-The API key is entered in a dedicated HTTPS page opened from ChatGPT. It is not collected in chat, MCP tool arguments, or app widget state. The setup link is signed, expires after ten minutes, and can be consumed once using Redis. The plaintext key exists only in the provisioning request and process memory long enough to encrypt and send it to GitHub. The server writes it only as an Actions secret named `OPENAI_API_KEY`. GitHub's sealed-box format ensures the server does not need the GitHub secret's decryption key.
+The API key is entered in a dedicated HTTPS page opened from ChatGPT. It is not collected in chat, MCP tool arguments, or app widget state. The setup link is signed, expires after ten minutes, and can be consumed once using Redis. Its token is carried in the URL fragment so it is not sent in the initial HTTP request or ordinary access logs. The plaintext key exists only in the provisioning request and process memory long enough to encrypt and send it to GitHub. The server writes it only as an Actions secret named `OPENAI_API_KEY`. GitHub's sealed-box format ensures the server does not need the GitHub secret's decryption key.
 
 The API key is not stored by Project Intelligence. API usage is billed to the user's OpenAI Platform account. Do not enable HTTP request-body logging for the setup endpoint.
 
