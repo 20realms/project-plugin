@@ -8,10 +8,10 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "authorizationUrl": "https://auth.example.com/oauth2/authorize",
-            "tokenUrl": "https://auth.example.com/oauth2/token",
+            "authorizationUrl": "https://mcp.example.com/oauth2/authorize",
+            "tokenUrl": "https://mcp.example.com/oauth2/token",
             "client": { "mode": "cimd" },
-            "baseScopes": ["projects:read", "projects:write"]
+            "baseScopes": ["projects:read", "projects:write", "offline_access"]
           }
         }
       }
