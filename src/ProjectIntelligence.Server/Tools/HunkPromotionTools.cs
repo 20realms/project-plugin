@@ -31,11 +31,11 @@ public static class HunkPromotionTools
         ValidateManagedBranch(sourceBranch);
         var client = new GitHubRepositoryClient();
         await VerifyManagedBranch(client, repository, sourceBranch, baseBranch, cancellationToken);
-        var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceBranch, cancellationToken);
-        var allPaths = await client.ListRepositoryPathsAsync(repository, sourceBranch, cancellationToken);
-        var projectGraph = await BuildProjectGraph(client, repository, sourceBranch, allPaths, cancellationToken);
         var sourceHeadSha = await client.GetBranchHeadAsync(repository, sourceBranch, cancellationToken);
         await VerifySuccessfulBuild(client, repository, sourceBranch, sourceHeadSha, cancellationToken);
+        var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceHeadSha, cancellationToken);
+        var allPaths = await client.ListRepositoryPathsAsync(repository, sourceHeadSha, cancellationToken);
+        var projectGraph = await BuildProjectGraph(client, repository, sourceHeadSha, allPaths, cancellationToken);
         var dependencyPaths = FindDependencyClosure(projectGraph, comparison.Files.Select(f => f.Path).ToArray());
         var dependencyCandidatePaths = comparison.Files.Select(f => f.Path)
             .Where(path => dependencyPaths.Contains(path) ||
@@ -59,7 +59,7 @@ public static class HunkPromotionTools
             if (file.Status != "added")
                 (before, _) = await client.ReadFileAsync(repository, comparison.MergeBaseSha, file.Path, cancellationToken);
             if (file.Status != "removed")
-                (after, _) = await client.ReadFileAsync(repository, sourceBranch, file.Path, cancellationToken);
+                (after, _) = await client.ReadFileAsync(repository, sourceHeadSha, file.Path, cancellationToken);
 
             var hunks = PromotionDiffEngine.CreateHunks(file.Path, before, after);
             allHunks.AddRange(hunks);
@@ -133,7 +133,7 @@ public static class HunkPromotionTools
             throw new InvalidOperationException("The successful source branch changed after analysis. Re-run analyze_promotion_changes.");
         await VerifySuccessfulBuild(client, repository, sourceBranch, actualHead, cancellationToken);
 
-        var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceBranch, cancellationToken);
+        var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, actualHead, cancellationToken);
         var byPath = new Dictionary<string, (string Status, List<ChangeHunk> Hunks)>(StringComparer.Ordinal);
         var allHunks = new Dictionary<string, ChangeHunk>(StringComparer.Ordinal);
         foreach (var file in comparison.Files)
@@ -144,7 +144,7 @@ public static class HunkPromotionTools
             if (file.Status != "added")
                 (before, _) = await client.ReadFileAsync(repository, comparison.MergeBaseSha, file.Path, cancellationToken);
             if (file.Status != "removed")
-                (after, _) = await client.ReadFileAsync(repository, sourceBranch, file.Path, cancellationToken);
+                (after, _) = await client.ReadFileAsync(repository, actualHead, file.Path, cancellationToken);
             var hunks = PromotionDiffEngine.CreateHunks(file.Path, before, after).ToList();
             byPath[file.Path] = (file.Status, hunks);
             foreach (var hunk in hunks) allHunks.Add(hunk.Id, hunk);
@@ -240,6 +240,8 @@ public static class HunkPromotionTools
         GitHubRepositoryClient client, string repository, string branch, IReadOnlyList<string> paths, CancellationToken ct)
     {
         var projects = paths.Where(p => p.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (projects.Length > 100)
+            throw new InvalidOperationException("Dependency analysis is limited to 100 MSBuild projects per repository snapshot.");
         var graph = new Dictionary<string, string[]>(StringComparer.Ordinal);
         foreach (var project in projects)
         {
