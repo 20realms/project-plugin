@@ -12,7 +12,8 @@
     "start": "node dist/server.js",
     "dev": "npm run build && node --watch dist/server.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "package:plugin": "cd plugin && zip -r ../project-intelligence-plugin.zip plugin.json mcp.json skills"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.25.2",
