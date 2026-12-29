@@ -18,7 +18,8 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 - [x] Use GitHub App installation tokens rather than a maintainer PAT.
 - [x] Restrict repository discovery to repositories selected during GitHub App installation.
 - [x] Verify the selected repository is accessible to the installation.
-- [ ] Implement the production OAuth 2.1 authorization server that binds the ChatGPT identity to the GitHub App installation.
+- [x] Implement OAuth 2.1 authorization-code flow with PKCE S256, CIMD client validation, resource binding, refresh-token rotation, and JWKS.
+- [x] Verify the GitHub App installation before issuing user-scoped tokens.
 - [ ] Add installation lifecycle handling and revocation synchronization.
 - [ ] Add project-level permissions and explicit write approvals for every repository mutation.
 
@@ -38,22 +39,23 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 - [x] Reuse the existing hosted correction worker.
 - [x] Use the user's repository secret and short-lived workflow GITHUB_TOKEN.
 - [x] Keep the three-iteration cap, C# allowlist, test gate, and draft-PR-only behavior.
-- [ ] Add MCP tools to dispatch the workflow and report job status.
-- [ ] Add durable correction job history and cancellation.
+- [x] Add MCP tools to dispatch the workflow and report job status.
+- [x] Add cancellation for running jobs.
+- [ ] Add durable correction job history.
 - [ ] Add project-specific build/test profiles beyond .NET.
 
 ### 5. ChatGPT interface
 
-- [ ] Build Apps SDK widgets for onboarding, repository selection, correction requests, and progress.
-- [ ] Expose safe read-only tools separately from write tools.
-- [ ] Require explicit approval before dispatching correction jobs or changing repository content.
-- [ ] Add accessible loading, empty, error, and disconnected states.
+- [x] Build an Apps SDK dashboard widget for repository selection, BYOK setup, correction requests, and run progress.
+- [x] Expose read-only repository/status tools separately from write/dispatch/cancel tools.
+- [x] Mark correction dispatch/cancellation as approval-sensitive and require an in-widget confirmation before dispatch.
+- [x] Add loading, empty, error, and disconnected states to the dashboard.
 
 ### 6. Public app submission preparation
 
 - [x] Add a preliminary app package manifest and MCP server declaration.
 - [ ] Publish a stable public HTTPS endpoint and complete domain verification.
-- [ ] Publish privacy policy, terms, support contact, and data-retention disclosures.
+- [x] Add draft privacy and terms documents, support route, and retention disclosures; legal review and final publication remain required.
 - [ ] Add review test cases, screenshots, and a walkthrough.
 - [ ] Complete organization/developer verification and submit the ZIP for review.
 - [ ] Resolve automated findings and wait for approval before publication.
@@ -70,7 +72,7 @@ Project Intelligence is moving from a local MCP developer tool to a hosted ChatG
 
 The MCP service is a resource server. It verifies an OAuth access token using the configured issuer and JWKS. The authorization server must implement the MCP OAuth 2.1 contract, including protected-resource metadata, authorization-server discovery, PKCE S256, and resource parameter handling. It must verify the user's GitHub App installation and include a trusted numeric `github_installation_id` claim. The MCP service never accepts an installation ID supplied as a tool argument.
 
-GitHub App permissions should be limited to repository metadata read, contents read/write, Actions read/write, and pull requests read/write. Installations should be limited to selected repositories. A per-user installation access token is minted for each request; a global PAT is not used.
+GitHub App permissions should be limited to repository metadata read, contents read/write, workflows write, secrets read/write, Actions read/write, and pull requests read/write. Installations should be limited to selected repositories. A per-user installation access token is minted for each request; a global PAT is not used.
 
 ## Key setup security
 
