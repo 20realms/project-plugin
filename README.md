@@ -17,8 +17,9 @@ The first implementation is a local C#/.NET MCP server using the official Model 
 - `read_file` — read bounded UTF-8 text files.
 - `search_text` — search source and documentation files.
 - `get_git_status` — inspect Git status using a fixed read-only command.
+- `run_self_tests` — run the repository's fixed .NET test command in an isolated, disposable build workspace.
 
-Version 0.1 is intentionally read-only. It does not modify or delete project files and does not execute arbitrary shell commands.
+Workspace access is intentionally read-only. The only automatic deletion is cleanup of a uniquely generated, marker-verified build-session directory owned by the build subsystem. It cannot delete project files and it does not expose arbitrary shell commands.
 
 ## Requirements
 
@@ -80,12 +81,17 @@ The MCP endpoint is `http://127.0.0.1:3001/mcp` by default. Configure the ChatGP
 
 Custom MCP server connections in ChatGPT are currently available on supported Business and Enterprise/Edu workspaces on ChatGPT web; account and workspace permissions apply. See [OpenAI's connection guide](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
-## Build
+## Run the built-in test suite
+
+The MCP tool `run_self_tests` runs a fixed `dotnet test ProjectIntelligence.sln` command. It does not accept arbitrary commands or project paths. Build artifacts, intermediate files, NuGet packages, CLI state, and test results are directed into one unique session directory under the operating system temporary directory. The session directory is deleted after the process exits, including failed tests and timeouts, only after its ownership marker and path are verified.
+
+For manual development, use an external temporary artifacts directory:
 
 ```bash
-dotnet restore ProjectIntelligence.sln
-dotnet build ProjectIntelligence.sln
+dotnet test ProjectIntelligence.sln --configuration Release --artifacts-path ./temp-build-artifacts
 ```
+
+The built-in MCP tool uses a stronger per-run isolated directory and automatically cleans it up.
 
 ## Architecture and roadmap
 
@@ -103,7 +109,8 @@ Project Intelligence starts with least-privilege defaults:
 - Common build and dependency folders are excluded from recursive search.
 - Text reads are limited to 1 MB per file.
 - Git integration is read-only.
-- No file writes, deletes, arbitrary shell execution, package installation, commits, or pushes in v0.1.
+- No project-file writes, deletes, arbitrary shell execution, package installation, commits, or pushes in v0.1.
+- The only automatic deletion is the exact temporary build-session directory created by the build subsystem, after marker, path, and reparse-point checks.
 - HTTP mode binds to loopback, requires a bearer token, and validates the Host header.
 
 Do not add private keys, passwords, tokens, or other secrets to project files exposed to an AI assistant.
