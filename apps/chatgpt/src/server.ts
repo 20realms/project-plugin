@@ -5,7 +5,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { createAppAuth } from "@octokit/auth-app";
 import { Octokit } from "@octokit/rest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
+import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { jwtVerify, createRemoteJWKSet, SignJWT, importPKCS8, importSPKI, exportJWK } from "jose";
 import { Redis } from "ioredis";
@@ -135,7 +135,7 @@ function createMcpServer(user: UserContext): McpServer {
     }]
   }));
 
-  server.registerTool("open_project_dashboard", {
+  registerAppTool(server, "open_project_dashboard", {
     title: "Open project dashboard",
     description: "Opens the Project Intelligence dashboard to select a GitHub repository, configure BYOK, and monitor correction runs.",
     inputSchema: {},
