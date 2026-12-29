@@ -16,14 +16,7 @@ This service is the hosted Apps SDK/MCP entry point and secure BYOK setup portal
 
 ## Authentication contract
 
-The MCP endpoint expects an OAuth 2.1 access token from the configured authorization server. The token must be signed by the issuer's JWKS and contain:
-
-- `sub`: stable user identifier.
-- `github_installation_id`: numeric GitHub App installation ID granted by that user.
-
-The built-in authorization server implements protected-resource metadata, authorization-server metadata, PKCE S256, resource binding, CIMD validation, and refresh-token rotation. It issues a token only after verifying that the GitHub App installation belongs to this app.
-
-The service implements the OAuth authorization-code flow with PKCE S256, CIMD client metadata validation, resource binding, refresh-token rotation, protected-resource metadata, authorization-server metadata, and JWKS publication. The GitHub App installation callback verifies that the installation belongs to this app before issuing a code. Configure the production domain, signing keys, and GitHub App credentials before exposing this endpoint to ChatGPT. Do not replace this with an unauthenticated MCP endpoint or a shared maintainer token.
+The MCP endpoint expects an OAuth 2.1 access token issued by this app's authorization server. The token is signed by the published JWKS and contains a stable installation subject, the numeric `github_installation_id` claim, and granted scopes. The authorization server implements protected-resource metadata, authorization-server metadata, PKCE S256, CIMD client metadata validation, resource binding, refresh-token rotation, and JWKS publication. It issues a token only after verifying that the GitHub App installation belongs to this app. Configure the production domain, signing keys, and GitHub App credentials before exposing this endpoint to ChatGPT. Do not replace this with an unauthenticated MCP endpoint or a shared maintainer token.
 
 ## GitHub App setup
 
@@ -74,7 +67,7 @@ The setup portal should run behind HTTPS. Configure request-body redaction in th
    ```
 3. Configure the hosting secret manager with the variables in `.env.example`. Set PUBLIC_BASE_URL and AUTH_ISSUER to the same HTTPS origin, AUTH_AUDIENCE to that origin plus `/mcp`, and AUTH_JWKS_URL to `/.well-known/jwks.json`. Never commit private keys or signing secrets.
 4. Deploy on Node.js 22+ with Redis and HTTPS. Verify `/healthz`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, and `/.well-known/jwks.json`.
-5. Replace the example MCP URL and OAuth URLs in `plugin/mcp.json` with the production origin. Build the package ZIP with `npm run package:plugin`.
+5. Replace the example MCP URL and OAuth URLs in `plugin/mcp.json` with the production origin. Set `OPENAI_DOMAIN_VERIFICATION_TOKEN` to the exact token provided by the OpenAI developer dashboard; the service publishes it at `/.well-known/openai-apps-challenge`. Build the package ZIP with `npm run package:plugin`.
 6. In the OpenAI developer dashboard, upload the ZIP, complete domain verification using the exact challenge token provided by the dashboard, connect the MCP server, and run the automated tool scan.
 7. Finish the final privacy/terms review, add screenshots and a video walkthrough, provide a dedicated reviewer account with sample repositories, and submit for review. Publication is a separate step after approval.
 
