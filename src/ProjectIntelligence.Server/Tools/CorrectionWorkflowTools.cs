@@ -57,19 +57,19 @@ public static class CorrectionWorkflowTools
             await SafeEditingTools.ApplyStagedEdit(stagingId, true, cancellationToken);
         }
 
-        var testJson = await BranchBuildTools.RunBranchTests(repository, branch, cancellationToken);
-        using var test = JsonDocument.Parse(testJson);
-        var root = test.RootElement;
-        var passed = root.GetProperty("passed").GetBoolean();
+        // Persist the attempt counter before CI so the tested head SHA remains the final branch SHA.
         var next = session with
         {
             Attempts = session.Attempts + 1,
             History = session.History.Append(new Iteration(
-                session.Attempts + 1, DateTimeOffset.UtcNow, changedPaths.ToArray(), passed,
-                root.TryGetProperty("workflowUrl", out var url) ? url.GetString() : null,
-                root.TryGetProperty("diagnosticCount", out var count) ? count.GetInt32() : 0)).ToArray()
+                session.Attempts + 1, DateTimeOffset.UtcNow, changedPaths.ToArray(), "running")).ToArray()
         };
         await WriteSession(client, repository, branch, next, cancellationToken);
+
+        var testJson = await BranchBuildTools.RunBranchTests(repository, branch, cancellationToken);
+        using var test = JsonDocument.Parse(testJson);
+        var root = test.RootElement;
+        var passed = root.GetProperty("passed").GetBoolean();
 
         return JsonSerializer.Serialize(new
         {
@@ -229,5 +229,5 @@ public static class CorrectionWorkflowTools
     }
 
     private sealed record Session(int Attempts, Iteration[] History);
-    private sealed record Iteration(int Number, DateTimeOffset At, string[] Paths, bool Passed, string? WorkflowUrl, int DiagnosticCount);
+    private sealed record Iteration(int Number, DateTimeOffset At, string[] Paths, string Status);
 }
