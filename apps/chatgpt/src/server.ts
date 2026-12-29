@@ -34,6 +34,7 @@ const required = (name: string): string => {
 };
 
 const publicBaseUrl = required("PUBLIC_BASE_URL").replace(/\/$/, "");
+if (process.env.NODE_ENV === "production" && !publicBaseUrl.startsWith("https://")) throw new Error("PUBLIC_BASE_URL must use HTTPS in production.");
 const setupSecret = new TextEncoder().encode(required("SETUP_LINK_SIGNING_SECRET"));
 if (setupSecret.length < 32) throw new Error("SETUP_LINK_SIGNING_SECRET must be at least 32 bytes.");
 const authIssuer = required("AUTH_ISSUER").replace(/\/$/, "");
@@ -46,8 +47,12 @@ const authPublicJwk = await exportJWK(authPublicKey);
 authPublicJwk.kid = authSigningKid;
 authPublicJwk.use = "sig";
 authPublicJwk.alg = "RS256";
+const signingProbe = await new SignJWT({ probe: true }).setProtectedHeader({ alg: "RS256", kid: authSigningKid }).setIssuer(authIssuer).setAudience(authAudience).setIssuedAt().setExpirationTime("1m").sign(authPrivateKey);
+await jwtVerify(signingProbe, authPublicKey, { issuer: authIssuer, audience: authAudience, algorithms: ["RS256"] });
 const jwks = createRemoteJWKSet(new URL(process.env.AUTH_JWKS_URL ?? publicBaseUrl + "/.well-known/jwks.json"));
-const redis = new Redis(required("REDIS_URL"), { maxRetriesPerRequest: 2, enableReadyCheck: true });
+const redisUrl = required("REDIS_URL");
+if (process.env.NODE_ENV === "production" && !redisUrl.startsWith("rediss://")) throw new Error("REDIS_URL must use TLS (rediss://) in production.");
+const redis = new Redis(redisUrl, { maxRetriesPerRequest: 2, enableReadyCheck: true });
 const appId = required("GITHUB_APP_ID");
 const appSlug = required("GITHUB_APP_SLUG");
 const appPrivateKey = required("GITHUB_APP_PRIVATE_KEY").replace(/\\n/g, "\n");
@@ -96,7 +101,7 @@ function authMiddleware() {
       const { payload } = await jwtVerify(match[1]!, jwks, {
         issuer: required("AUTH_ISSUER"),
         audience: required("AUTH_AUDIENCE"),
-        algorithms: ["RS256", "ES256"]
+        algorithms: ["RS256"]
       });
       if (typeof payload.sub !== "string" || typeof payload.github_installation_id !== "number" || typeof payload.scope !== "string") {
         response.status(403).json({ error: "The connected identity is not linked to a GitHub App installation." });
@@ -112,6 +117,19 @@ function authMiddleware() {
       response.status(401).json({ error: "The access token is invalid or expired." });
     }
   };
+}
+
+async function enforceRateLimit(request: Request, response: Response, bucket: string, limit: number, windowSeconds: number, identity?: string): Promise<boolean> {
+  const subject = identity ?? request.ip ?? "unknown";
+  const key = "rate-limit:" + bucket + ":" + subject;
+  const count = await redis.incr(key);
+  if (count === 1) await redis.expire(key, windowSeconds);
+  if (count > limit) {
+    response.setHeader("Retry-After", String(windowSeconds));
+    response.status(429).json({ error: "Rate limit exceeded. Try again shortly." });
+    return false;
+  }
+  return true;
 }
 
 function userOf(request: Request): UserContext {
@@ -559,7 +577,7 @@ app.post("/setup/openai-key", express.urlencoded({ extended: false, limit: maxim
   }
 });
 
-app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {
+app.post("/mcp", authMiddleware(), express.json({ limit: "1mb" }), async (request, response) => {\n  if (!await enforceRateLimit(request, response, "mcp", 120, 60, userOf(request).subject)) return;
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = createMcpServer(userOf(request));
   response.on("close", () => { void transport.close(); void server.close(); });
