@@ -88,26 +88,10 @@ public sealed class GitHubRepositoryClient
         return document.RootElement.GetProperty("commit").GetProperty("sha").GetString()!;
     }
 
-    public async Task DispatchBranchTestsAsync(string repository, CancellationToken ct)
-    {
-        using var response = await _http.PostAsJsonAsync(
-            $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/dispatches",
-            new { @ref = "main" }, JsonOptions, ct);
-        await EnsureSuccess(response, ct);
-    }
-
-    public async Task DispatchWorkflowAsync(string repository, string branch, CancellationToken ct)
-    {
-        using var response = await _http.PostAsJsonAsync(
-            $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/dispatches",
-            new { @ref = branch }, JsonOptions, ct);
-        await EnsureSuccess(response, ct);
-    }
-
     public async Task<(long Id, string Status, string? Conclusion, string Url)?> FindWorkflowRunAsync(
         string repository, string branch, string expectedHeadSha, CancellationToken ct)
     {
-        var query = $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/runs?branch={Uri.EscapeDataString(branch)}&event=workflow_dispatch&per_page=20";
+        var query = $"repos/{ValidateRepository(repository)}/actions/workflows/dotnet.yml/runs?branch={Uri.EscapeDataString(branch)}&event=push&per_page=20";
         using var response = await _http.GetAsync(query, ct);
         await EnsureSuccess(response, ct);
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
