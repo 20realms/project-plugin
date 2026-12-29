@@ -3,13 +3,14 @@
 ## v0.1 — Workspace foundation
 
 - [x] Local MCP stdio server
+- [x] Loopback HTTP MCP transport with bearer-token authentication
 - [x] Explicit project-root allowlist
 - [x] Project and directory discovery
 - [x] Bounded text-file reads
 - [x] Source-text search
 - [x] Read-only Git status
 - [ ] Unit and integration tests
-- [ ] ChatGPT connection guide validated against the supported ChatGPT client workflow
+- [ ] Verify end-to-end ChatGPT connection through Secure MCP Tunnel on an eligible workspace
 
 ## v0.2 — Safe change workflow
 
