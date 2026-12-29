@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using ModelContextProtocol.Server;
@@ -191,50 +190,4 @@ public static class WorkspaceTools
         }, JsonOptions);
     }
 
-    [McpServerTool, Description(
-        "Returns Git working-tree status for an allowlisted project. Executes only the fixed, read-only command 'git status --short --branch'.")]
-    public static string GetGitStatus(
-        [Description("Absolute project path returned by list_projects.")] string projectPath)
-    {
-        var root = Registry.GetProjectRoot(projectPath);
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "git",
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("status");
-        startInfo.ArgumentList.Add("--short");
-        startInfo.ArgumentList.Add("--branch");
-
-        using var process = new Process { StartInfo = startInfo };
-        try
-        {
-            process.Start();
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            var stderrTask = process.StandardError.ReadToEndAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            process.WaitForExitAsync(timeout.Token).GetAwaiter().GetResult();
-
-            return JsonSerializer.Serialize(new
-            {
-                project = root,
-                exitCode = process.ExitCode,
-                output = stdoutTask.GetAwaiter().GetResult(),
-                error = stderrTask.GetAwaiter().GetResult()
-            }, JsonOptions);
-        }
-        catch (System.ComponentModel.Win32Exception exception)
-        {
-            throw new InvalidOperationException("Git could not be started. Install Git and ensure it is on PATH.", exception);
-        }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw new TimeoutException("Git status exceeded the 10-second time limit.");
-        }
-    }
 }
