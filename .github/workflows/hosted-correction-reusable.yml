@@ -1,0 +1,78 @@
+name: Project Intelligence hosted correction
+
+on:
+  workflow_call:
+    inputs:
+      task:
+        description: "One bounded coding task or failure to correct"
+        required: true
+        type: string
+      base_branch:
+        description: "Branch to use as the clean base"
+        required: false
+        type: string
+        default: dev
+      solution_path:
+        description: "Path to the .NET solution to test"
+        required: false
+        type: string
+        default: ProjectIntelligence.sln
+      worker_ref:
+        description: "Project Intelligence release tag or branch"
+        required: false
+        type: string
+        default: dev
+    secrets:
+      OPENAI_API_KEY:
+        description: "The calling user's own OpenAI API key"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  correct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the user's project
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_branch }}
+          fetch-depth: 0
+
+      - name: Check out the pinned Project Intelligence worker
+        uses: actions/checkout@v4
+        with:
+          repository: 20realms/project-plugin
+          ref: ${{ inputs.worker_ref }}
+          path: .project-intelligence-worker
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate worker syntax
+        run: python -m py_compile .project-intelligence-worker/.github/scripts/hosted_correction_worker.py
+
+      - name: Run bounded correction worker
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-6.3-astra' }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_BASE_BRANCH: ${{ inputs.base_branch }}
+          DOTNET_SOLUTION_PATH: ${{ inputs.solution_path }}
+          CORRECTION_TASK: ${{ inputs.task }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python .project-intelligence-worker/.github/scripts/hosted_correction_worker.py
