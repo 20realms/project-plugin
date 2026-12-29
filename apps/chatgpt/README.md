@@ -45,6 +45,7 @@ cp .env.example .env
 npm install
 npm run build
 npm test
+npm run package:plugin
 npm run dev
 ```
 
@@ -61,6 +62,21 @@ The server listens on port 3000 by default. Configure a real HTTPS origin, OAuth
 7. The user pays OpenAI Platform API charges directly. ChatGPT subscriptions do not include API credits.
 
 The setup portal should run behind HTTPS. Configure request-body redaction in the hosting platform and never enable request-body logging for `/setup/openai-key`.
+
+## Production provisioning sequence
+
+1. Create the GitHub App and grant repository permissions for Metadata read, Contents read/write, Workflows write, Secrets read/write, Actions read/write, and Pull requests read/write. Set its Setup URL to `https://YOUR_MCP_HOST/oauth/github/callback`. Enable selected-repository installation.
+2. Generate an RSA signing key pair. The private key must be PKCS#8 PEM and the public key must be SubjectPublicKeyInfo PEM:
+   ```bash
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out auth-private.pem
+   openssl pkey -in auth-private.pem -pubout -out auth-public.pem
+   openssl rand -base64 48
+   ```
+3. Configure the hosting secret manager with the variables in `.env.example`. Set PUBLIC_BASE_URL and AUTH_ISSUER to the same HTTPS origin, AUTH_AUDIENCE to that origin plus `/mcp`, and AUTH_JWKS_URL to `/.well-known/jwks.json`. Never commit private keys or signing secrets.
+4. Deploy on Node.js 22+ with Redis and HTTPS. Verify `/healthz`, `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`, and `/.well-known/jwks.json`.
+5. Replace the example MCP URL and OAuth URLs in `plugin/mcp.json` with the production origin. Build the package ZIP with `npm run package:plugin`.
+6. In the OpenAI developer dashboard, upload the ZIP, complete domain verification using the exact challenge token provided by the dashboard, connect the MCP server, and run the automated tool scan.
+7. Finish the final privacy/terms review, add screenshots and a video walkthrough, provide a dedicated reviewer account with sample repositories, and submit for review. Publication is a separate step after approval.
 
 ## Deployment requirements still external to this repository
 
