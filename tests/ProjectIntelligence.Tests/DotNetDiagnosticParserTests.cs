@@ -29,6 +29,16 @@ public sealed class DotNetDiagnosticParserTests
     }
 
     [Fact]
+    public void Parse_HandlesGitHubActionsTimestampAndErrorAnnotation()
+    {
+        const string output = "2026-12-29T12:56:50.8999953Z ##[error]/home/runner/work/game/Game.cs(7,4): error CS0103: The name 'Missing' does not exist";
+        var diagnostic = Assert.Single(DotNetDiagnosticParser.Parse(output));
+        Assert.Equal("CS0103", diagnostic.Code);
+        Assert.Equal(7, diagnostic.Line);
+        Assert.Equal(4, diagnostic.Column);
+    }
+
+    [Fact]
     public void Parse_IgnoresNonDiagnosticOutput() =>
         Assert.Empty(DotNetDiagnosticParser.Parse("Build succeeded.\n0 Warning(s)\n0 Error(s)"));
 }
