@@ -17,7 +17,7 @@ public static class HunkPromotionTools
     private const string MarkerPath = ".project-intelligence/test-branch.json";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".cs", ".csproj", ".props", ".targets", ".sln", ".json", ".md", ".yml", ".yaml", ".xml", ".gd", ".ts", ".js" };
+        { ".cs", ".csproj", ".props", ".targets", ".sln", ".json", ".md", ".yml", ".yaml", ".xml", ".config", ".gd", ".ts", ".js" };
     private static readonly HashSet<string> SharedBuildFiles = new(StringComparer.OrdinalIgnoreCase)
         { "global.json", "Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props", "NuGet.Config" };
 
@@ -36,6 +36,8 @@ public static class HunkPromotionTools
         var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceBranch, cancellationToken);
         var allPaths = await client.ListRepositoryPathsAsync(repository, sourceBranch, cancellationToken);
         var projectGraph = await BuildProjectGraph(client, repository, sourceBranch, allPaths, cancellationToken);
+        var sourceHeadSha = await client.GetBranchHeadAsync(repository, sourceBranch, cancellationToken);
+        await VerifySuccessfulBuild(client, repository, sourceBranch, sourceHeadSha, cancellationToken);
         var dependencyPaths = FindDependencyClosure(projectGraph, comparison.Files.Select(f => f.Path).ToArray());
         var dependencyCandidatePaths = comparison.Files.Select(f => f.Path)
             .Where(path => dependencyPaths.Contains(path) ||
@@ -82,7 +84,7 @@ public static class HunkPromotionTools
         {
             repository, sourceBranch, baseBranch,
             mergeBaseSha = comparison.MergeBaseSha,
-            sourceHeadSha = await client.GetBranchHeadAsync(repository, sourceBranch, cancellationToken),
+            sourceHeadSha,
             changedFileCount = comparison.Files.Count,
             selectableHunkCount = allHunks.Count,
             files = fileResults,
@@ -131,6 +133,7 @@ public static class HunkPromotionTools
         var actualHead = await client.GetBranchHeadAsync(repository, sourceBranch, cancellationToken);
         if (!string.Equals(actualHead, expectedSourceHeadSha, StringComparison.Ordinal))
             throw new InvalidOperationException("The successful source branch changed after analysis. Re-run analyze_promotion_changes.");
+        await VerifySuccessfulBuild(client, repository, sourceBranch, actualHead, cancellationToken);
 
         var comparison = await client.CompareChangedFilesAsync(repository, baseBranch, sourceBranch, cancellationToken);
         var byPath = new Dictionary<string, (string Status, List<ChangeHunk> Hunks)>(StringComparer.Ordinal);
@@ -161,6 +164,10 @@ public static class HunkPromotionTools
 
         var chosen = selectedIds.Select(id => allHunks[id]).ToArray();
         if (chosen.Length == 0) throw new ArgumentException("At least one hunk must be selected.");
+        var requiredStructuralPaths = chosen.Where(h => byPath[h.Path].Status is "added" or "removed")
+            .Select(h => h.Path).Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
+        if (!requiredStructuralPaths.SetEquals(structuralPaths))
+            throw new ArgumentException("Every selected added/deleted file must be listed in selectedStructuralPathsJson, and no unrelated structural paths may be listed.");
         var created = await SafeEditingTools.CreateTestBranch(repository, baseBranch, cancellationToken);
         using var createdResult = JsonDocument.Parse(created);
         var promotionBranch = createdResult.RootElement.GetProperty("branch").GetString()!;
@@ -217,6 +224,15 @@ public static class HunkPromotionTools
             mergeRequiresHumanApproval = true,
             message = "Only selected hunks were applied to a clean branch and independently passed CI. A draft pull request is ready for human review; no branch was merged."
         }, Json);
+    }
+
+
+    private static async Task VerifySuccessfulBuild(
+        GitHubRepositoryClient client, string repository, string branch, string headSha, CancellationToken ct)
+    {
+        var run = await client.FindWorkflowRunAsync(repository, branch, headSha, ct);
+        if (run is null || run.Value.Status != "completed" || run.Value.Conclusion != "success")
+            throw new InvalidOperationException("The source branch does not have a completed successful GitHub Actions run for its exact current head SHA.");
     }
 
     private static async Task<Dictionary<string, string[]>> BuildProjectGraph(
