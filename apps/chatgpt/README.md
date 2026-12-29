@@ -23,7 +23,7 @@ The MCP endpoint expects an OAuth 2.1 access token from the configured authoriza
 
 The authorization server must implement the MCP OAuth authorization requirements, including protected-resource metadata, authorization-server metadata, PKCE S256, and resource parameter handling. It must not mint an installation claim until the GitHub App installation has been verified for that user. The app rejects tokens without this claim.
 
-The repository includes the resource server, not a production authorization server. Configure the authorization server and GitHub App credentials before exposing this endpoint to ChatGPT. Do not replace this with an unauthenticated MCP endpoint or a shared maintainer token.
+The service implements the OAuth authorization-code flow with PKCE S256, CIMD client metadata validation, resource binding, refresh-token rotation, protected-resource metadata, authorization-server metadata, and JWKS publication. The GitHub App installation callback verifies that the installation belongs to this app before issuing a code. Configure the production domain, signing keys, and GitHub App credentials before exposing this endpoint to ChatGPT. Do not replace this with an unauthenticated MCP endpoint or a shared maintainer token.
 
 ## GitHub App setup
 
@@ -32,7 +32,7 @@ Create a GitHub App for Project Intelligence and configure:
 - Repository permissions: Metadata read, Contents read/write, Workflows write, Secrets read/write, Actions read/write, and Pull requests read/write.
 - Subscribe to installation created/deleted events if you later add installation lifecycle synchronization.
 - Enable installation on selected repositories, not all repositories by default.
-- Set the app setup URL to the secure onboarding page operated by your authorization service.
+- Set the GitHub App Setup URL to https://mcp.example.com/oauth/github/callback. This callback is used to finish the ChatGPT OAuth authorization flow after the user installs the app.
 
 Store the App ID and private key in the hosting provider's secret manager. Never commit the private key.
 
